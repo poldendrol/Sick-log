@@ -38,7 +38,7 @@ header.band{background:var(--band);color:var(--bandInk);padding:22px 0 26px}
 .ring{grid-row:span 3;width:76px;height:76px;position:relative}
 .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;text-align:center;line-height:1.1}
-.when{font-size:17px;font-weight:700}.when.ok{color:#6fe3ae}.when.wait{color:#ffc27a}.when.stop{color:#ff9d93}
+.when{font-size:17px;font-weight:700}.low{grid-column:2/-1;font-size:14px;font-weight:700;color:#ff9d93;margin-top:2px}.when.ok{color:#6fe3ae}.when.wait{color:#ffc27a}.when.stop{color:#ff9d93}
 .med .act{grid-column:1/-1;display:flex;gap:8px;margin-top:8px}
 .empty{border:1px dashed rgba(255,255,255,.3);border-radius:16px;padding:18px;color:var(--bandMute)}
 main{padding:22px 0 60px}
@@ -171,6 +171,8 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
         <div><label for="mdose">Dose per intake</label><input id="mdose" placeholder="e.g. 1 tablet, 500 mg"></div></div>
         <div class="row"><div><label for="mmin">Wait at least (hours)</label><input id="mmin" type="number" inputmode="decimal" step="0.5" min="0.5" max="72" required></div>
         <div><label for="mmax">Max doses per 24 h</label><input id="mmax" type="number" inputmode="numeric" step="1" min="1" max="24" placeholder="optional"></div></div>
+        <div class="row"><div><label for="mstock">Doses left in stock</label><input id="mstock" type="number" inputmode="numeric" step="1" min="0" max="9999" placeholder="optional, e.g. 20"></div>
+        <div><label for="mlow">Warn when this many left</label><input id="mlow" type="number" inputmode="numeric" step="1" min="0" max="999" placeholder="5"></div></div>
         <datalist id="mnames"><option>Paracetamol</option><option>Ibuprofen</option><option>Dafalgan</option><option>Perdolan</option><option>Nurofen</option><option>Antibiotic</option><option>Cough syrup</option><option>Nasal spray</option><option>Throat lozenge</option></datalist>
         <div class="actions"><button class="pri" type="submit" id="msave">Add medicine</button><button type="button" id="mcancel" class="hide">Cancel</button></div>
       </form>
@@ -275,6 +277,8 @@ async function init(){
 const trkText=e=>e.ev==='pain'?`Pain ${e.v}/10`:e.ev==='event'?'Something happened':e.ev==='note'?'Note':trkVal(e);
 const trkVal=e=>e.kind==='num'?`${e.v}${e.unit?' '+e.unit:''}`:`${e.v}/10`;
 const sorted=()=>entries.slice().sort((a,b)=>b.t-a.t);
+function stockLeft(m){if(m.stockBase==null)return null;return Math.max(0,m.stockBase-entries.filter(e=>e.type==='dose'&&e.medId===m.id&&e.t>=m.stockSince).length)}
+const lowAt=m=>m.lowAt!=null?m.lowAt:5;
 function medState(m,now=Date.now()){
   const doses=entries.filter(e=>e.type==='dose'&&e.medId===m.id&&e.t<=now).sort((a,b)=>b.t-a.t);
   const last=doses[0];const minMs=(+m.minHours||0)*H;
@@ -305,12 +309,12 @@ function renderMeds(){
       <div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="7"/><circle cx="38" cy="38" r="32" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}"/></svg><b>${esc(centre)}</b></div>
       <h3>${esc(m.name)}</h3>
       <div class="when ${cls}">${esc(line)}</div>
-      <div class="sub">${s.last?'Last: '+esc(fWhen(s.last.t)):'Not taken yet'}${m.maxPerDay?` · ${s.in24} of ${esc(m.maxPerDay)} in 24 h`:''}</div>
+      <div class="sub">${s.last?'Last: '+esc(fWhen(s.last.t)):'Not taken yet'}${m.maxPerDay?` · ${s.in24} of ${esc(m.maxPerDay)} in 24 h`:''}${stockLeft(m)!=null?` · ${stockLeft(m)} left`:''}</div>${stockLeft(m)!=null&&stockLeft(m)<=lowAt(m)?`<div class="low">${stockLeft(m)?`Only ${stockLeft(m)} left: time to buy more`:'Out of stock: buy more'}</div>`:''}
       <div class="act"><button type="button" class="${s.ready?'go':'ghost'}" data-take="${esc(m.id)}" style="flex:1">${s.ready?'Took it now':'Took anyway'}</button><button type="button" class="ghost" data-other="${esc(m.id)}">Other time</button></div>
     </article>`}).join('')+'<button type="button" class="addmed" data-addmed="1">+ Add medicine</button>';
 }
 function renderMedList(){
-  $('mlist').innerHTML=meds.map(m=>`<div class="m"><div><b>${esc(m.name)}</b>${m.dose?' · '+esc(m.dose):''}<div class="small">Every ${esc(m.minHours)} h at least${m.maxPerDay?` · max ${esc(m.maxPerDay)} per 24 h`:''}</div></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-edit="${esc(m.id)}">Edit</button><button type="button" class="danger" data-delmed="${esc(m.id)}">Remove</button></div></div>`).join('');
+  $('mlist').innerHTML=meds.map(m=>`<div class="m"><div><b>${esc(m.name)}</b>${m.dose?' · '+esc(m.dose):''}<div class="small">Every ${esc(m.minHours)} h at least${m.maxPerDay?` · max ${esc(m.maxPerDay)} per 24 h`:''}${stockLeft(m)!=null?` · <span style="${stockLeft(m)<=lowAt(m)?'color:var(--red);font-weight:700':''}">${stockLeft(m)} in stock</span>`:''}</div></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-edit="${esc(m.id)}">Edit</button><button type="button" class="danger" data-delmed="${esc(m.id)}">Remove</button></div></div>`).join('');
   const sel=$('dmed');const keep=sel.value;
   sel.innerHTML=meds.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${m.dose?' ('+esc(m.dose)+')':''}</option>`).join('');
   if(meds.some(m=>m.id===keep))sel.value=keep;
@@ -417,7 +421,8 @@ function toast(msg,undo){$('tmsg').textContent=msg;undoFn=undo;$('tundo').classL
 $('tundo').onclick=()=>{$('toast').classList.add('hide');if(undoFn)undoFn();undoFn=null};
 function addEntry(e){if(!store)return;e.id=e.id||uid();entries.push(e);store.put(e);renderAll();return e}
 function delEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;entries=entries.filter(x=>x.id!==id);store.del(id);renderAll();toast('Entry deleted',()=>addEntry(e))}
-function logDose(m,t){const e=addEntry({type:'dose',t,medId:m.id,name:m.name,dose:m.dose||''});if(e)toast(`${m.name} logged at ${fT(t)}`,()=>delEntry2(e.id))}
+function logDose(m,t){const e=addEntry({type:'dose',t,medId:m.id,name:m.name,dose:m.dose||''});if(!e)return;const l=stockLeft(m);
+  toast(`${m.name} logged at ${fT(t)}`+(l!=null&&l<=lowAt(m)?(l?` · only ${l} left`:' · that was the last one'):''),()=>delEntry2(e.id))}
 function delEntry2(id){entries=entries.filter(x=>x.id!==id);store.del(id);renderAll()}
 function resetTimes(){const v=toLocalInput(new Date());for(const k of['ttime','stime','dtime','ltime'])if(!document.activeElement||document.activeElement.id!==k)$(k).dataset.dirty||($(k).value=v)}
 for(const k of['ttime','stime','dtime','ltime'])$(k).addEventListener('input',()=>{$(k).dataset.dirty=1;if(k==='dtime')doseWarn()});
@@ -462,13 +467,15 @@ $('meds').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
 
 $('f-med').onsubmit=ev=>{ev.preventDefault();if(!store)return;const name=$('mname').value.trim(),minH=parseFloat($('mmin').value),max=parseInt($('mmax').value,10);
   if(!name||!(minH>0))return;
-  const m={id:editing||uid(),name,dose:$('mdose').value.trim(),minHours:minH,maxPerDay:max>0?max:null};
+  const old=meds.find(x=>x.id===editing);const st=parseInt($('mstock').value,10),lw=parseInt($('mlow').value,10);
+  const m={id:editing||uid(),name,dose:$('mdose').value.trim(),minHours:minH,maxPerDay:max>0?max:null,lowAt:lw>=0?lw:null,stockBase:null,stockSince:null};
+  if(st>=0){if(old&&old.stockBase!=null&&stockLeft(old)===st){m.stockBase=old.stockBase;m.stockSince=old.stockSince}else{m.stockBase=st;m.stockSince=Date.now()}}
   const i=meds.findIndex(x=>x.id===m.id);if(i>=0)meds[i]=m;else meds.push(m);
   store.setMeds();resetMedForm();renderAll();toast(i>=0?`${name} updated`:`${name} added`)};
 function resetMedForm(){editing=null;$('f-med').reset();$('medfh').textContent='Add a medicine';$('msave').textContent='Add medicine';$('mcancel').classList.add('hide')}
 $('mcancel').onclick=resetMedForm;
 $('mlist').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
-  if(b.dataset.edit){const m=meds.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;$('mname').value=m.name;$('mdose').value=m.dose||'';$('mmin').value=m.minHours;$('mmax').value=m.maxPerDay||'';$('medfh').textContent='Edit '+m.name;$('msave').textContent='Save changes';$('mcancel').classList.remove('hide');$('mname').focus();return}
+  if(b.dataset.edit){const m=meds.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;$('mname').value=m.name;$('mdose').value=m.dose||'';$('mmin').value=m.minHours;$('mmax').value=m.maxPerDay||'';$('mstock').value=stockLeft(m)??'';$('mlow').value=m.lowAt??'';$('medfh').textContent='Edit '+m.name;$('msave').textContent='Save changes';$('mcancel').classList.remove('hide');$('mname').focus();return}
   if(b.dataset.delmed){const i=meds.findIndex(x=>x.id===b.dataset.delmed);if(i<0)return;const[m]=meds.splice(i,1);store.setMeds();renderAll();toast(`${m.name} removed (its past doses stay in history)`,()=>{meds.splice(i,0,m);store.setMeds();renderAll()})}};
 
 $('dock').onclick=ev=>{const b=ev.target.closest('[data-dock]');if(!b)return;const[k,v]=b.dataset.dock.split(':');
