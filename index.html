@@ -400,7 +400,10 @@ function drawLog(list){
 }
 const logRO=new ResizeObserver(()=>{if(curLog())drawLog()});logRO.observe(lsvg);
 
-function renderAll(){renderViews();renderLog();renderMeds();renderMedList();renderHist();drawChart();doseWarn();tempNote()}
+function pickMeth(){const el=$('tmeth');if(el.dataset.touched)return;let m=null;try{m=localStorage.getItem('sicklog-meth')}catch(e){}
+  if(!m){const last=sorted().find(e=>e.type==='temp'&&e.method);m=last&&last.method}
+  if(m&&[...el.options].some(o=>o.value===m))el.value=m}
+function renderAll(){pickMeth();renderViews();renderLog();renderMeds();renderMedList();renderHist();drawChart();doseWarn();tempNote()}
 
 /* ---------- actions ---------- */
 let undoFn=null,toastT=0;
@@ -419,10 +422,11 @@ function showTab(t){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttr
 
 function tempNote(){const v=parseFloat($('tval').value);if(isNaN(v)){$('tnote').textContent='';return}const[c,col]=tempClass(v);$('tnote').textContent=c;$('tnote').style.color=col}
 $('tval').oninput=tempNote;
+$('tmeth').onchange=()=>{$('tmeth').dataset.touched=1;try{localStorage.setItem('sicklog-meth',$('tmeth').value)}catch(e){}};
 const bump=d=>{const v=(parseFloat($('tval').value)||37)+d;$('tval').value=v.toFixed(1);tempNote()};
 $('tup').onclick=()=>bump(.1);$('tdn').onclick=()=>bump(-.1);
 $('f-temp').onsubmit=ev=>{ev.preventDefault();const v=parseFloat($('tval').value);if(isNaN(v)||v<34||v>43){$('tnote').textContent='Enter a temperature between 34 and 43 °C';$('tnote').style.color='var(--red)';return}
-  const e=addEntry({type:'temp',t:fromInput($('ttime').value),v:Math.round(v*10)/10,method:$('tmeth').value});clearDirty('ttime');if(e)toast(`${e.v.toFixed(1)} °C saved`,()=>delEntry2(e.id))};
+  const e=addEntry({type:'temp',t:fromInput($('ttime').value),v:Math.round(v*10)/10,method:$('tmeth').value});try{localStorage.setItem('sicklog-meth',$('tmeth').value)}catch(e){}clearDirty('ttime');if(e)toast(`${e.v.toFixed(1)} °C saved`,()=>delEntry2(e.id))};
 
 let pick=new Set(),sev=null;
 $('chips').innerHTML=SYMS.map(s=>`<button type="button" class="chip" aria-pressed="false" data-sym="${esc(s)}">${esc(s)}</button>`).join('');
