@@ -216,11 +216,6 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
     <div class="actions" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
   </section>
 </div>
-  <section class="card hide" id="backup" style="margin-top:18px" aria-labelledby="bkh">
-    <h2 id="bkh">Backup</h2>
-    <p class="small" style="margin-top:-4px">Your log is saved only on this device. Export a backup now and then, and import it on a new phone or after clearing your browser.</p>
-    <div class="actions"><button type="button" id="bkexp">Export backup</button><label class="pri" for="bkimp" style="display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border-radius:12px;margin:0;color:var(--bg);cursor:pointer">Import backup</label><input type="file" id="bkimp" accept="application/json,.json" class="hide"></div>
-  </section>
   <footer>Times are 24-hour, in your device's time zone. The 24-hour maximum counts doses in the last 24 hours, not since midnight. This log helps you keep track; it does not replace advice from a doctor or pharmacist. Call 112 in an emergency, or your GP or the after-hours doctor line 1733 in Belgium.</footer>
 </main>
 <nav class="dock" id="dock" aria-label="Quick add"></nav>
@@ -502,18 +497,8 @@ $('copy').onclick=async()=>{
 
 const WEB=/\.github\.io$/.test(location.hostname);
 if(WEB){
-  $('backup').classList.remove('hide');
   for(const [rel,href] of [['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']]){const l=document.createElement('link');l.rel=rel;l.href=href;document.head.appendChild(l)}
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  $('bkexp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'sick-log',v:1,exported:Date.now(),meds,trackers,entries},null,1)],{type:'application/json'});
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date();a.download=`sick-log-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Backup saved to your downloads')};
-  $('bkimp').onchange=async()=>{const f=$('bkimp').files[0];if(!f)return;
-    try{const j=JSON.parse(await f.text());if(j.app!=='sick-log')throw 0;
-      const ids=new Set(entries.map(e=>e.id));for(const e of j.entries||[])if(e&&e.id&&!ids.has(e.id))entries.push(e);
-      const mi=new Set(meds.map(m=>m.id));for(const m of j.meds||[])if(m&&!mi.has(m.id))meds.push(m);
-      const ti=new Set(trackers.map(t=>t.id));for(const t of j.trackers||[])if(t&&!ti.has(t.id))trackers.push(t);
-      local.save();renderAll();toast('Backup imported')}catch(e){toast('That file isn’t a Sick log backup')}
-    $('bkimp').value=''};
 }
 resetTimes();
 setInterval(()=>{renderMeds();resetTimes()},15000);
