@@ -147,6 +147,7 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
         <button type="button" data-tab="temp" aria-pressed="true">Fever</button>
         <button type="button" data-tab="sym" aria-pressed="false">Symptoms</button>
         <button type="button" data-tab="dose" aria-pressed="false">Medicine</button>
+        <button type="button" data-tab="note" aria-pressed="false">Note</button>
       </div>
       <form id="f-temp" data-pane="temp">
         <label for="tval">Temperature (°C)</label>
@@ -166,6 +167,11 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
         <label for="stime">Time</label><input id="stime" type="datetime-local">
         <div class="actions"><button class="pri" type="submit">Save symptoms</button></div>
       </form>
+      <form id="f-note" data-pane="note" class="hide">
+        <label for="nnote">Note</label><textarea id="nnote" rows="4" placeholder="Anything you want to remember"></textarea>
+        <label for="ntime">Time</label><input id="ntime" type="datetime-local">
+        <div class="actions"><button class="pri" type="submit">Save note</button></div>
+      </form>
       <form id="f-dose" data-pane="dose" class="hide">
         <label for="dmed">Medicine</label><select id="dmed"></select>
         <label for="dtime">Taken at</label><input id="dtime" type="datetime-local">
@@ -181,9 +187,10 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
     </section>
   </div>
   <section class="card" style="margin-top:18px" aria-labelledby="hh">
-    <div class="top" style="margin:0"><h2 id="hh" style="margin:0">History</h2><button type="button" id="copy">Copy summary for doctor</button></div>
+    <div class="top" style="margin:0"><h2 id="hh" style="margin:0">History</h2><button type="button" id="copy">Copy summary</button></div>
     <div id="hist"></div>
     <div class="actions"><button type="button" id="more" class="hide">Show older days</button></div>
+    <div class="actions hide" id="logacts" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
   </section>
 </div>
 <div id="v-log" class="hide">
@@ -212,7 +219,6 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
     <div class="top" style="margin:0"><h2 id="lhh" style="margin:0">History</h2><button type="button" id="lcopy">Copy as text</button></div>
     <div id="lhist"></div>
     <div class="actions"><button type="button" id="lmore" class="hide">Show older days</button></div>
-    <div class="actions" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
   </section>
 </div>
   <footer>Times are 24-hour, in your device's time zone. The 24-hour maximum counts doses in the last 24 hours, not since midnight. This log helps you keep track; it does not replace advice from a doctor or pharmacist. Call 112 in an emergency, or your GP or the after-hours doctor line 1733 in Belgium.</footer>
@@ -298,6 +304,10 @@ async function init(){
 const trkText=e=>e.ev==='pain'?`Pain ${e.v}/10`:e.ev==='event'?'Something happened':e.ev==='note'?'Note':trkVal(e);
 const trkVal=e=>e.kind==='num'?`${e.v}${e.unit?' '+e.unit:''}`:`${e.v}/10`;
 const sorted=()=>entries.slice().sort((a,b)=>b.t-a.t);
+const LID=e=>e.logId||(e.type==='track'?e.trackerId:'sick');
+const curId=()=>curLog()?view:'sick';
+const mine=()=>entries.filter(e=>LID(e)===curId());
+const myMeds=()=>meds.filter(m=>(m.logId||'sick')===curId());
 function stockLeft(m){if(m.stockBase==null)return null;return Math.max(0,m.stockBase-entries.filter(e=>e.type==='dose'&&e.medId===m.id&&e.t>=m.stockSince).length)}
 const lowAt=m=>m.lowAt!=null?m.lowAt:5;
 function medState(m,now=Date.now()){
@@ -320,6 +330,7 @@ function checkDose(m,t){
 /* ---------- render ---------- */
 function renderMeds(){
   const box=$('meds');const now=Date.now();
+  const meds=myMeds();
   if(!meds.length){box.innerHTML='<div class="empty">No medicines yet. Add one and a timer shows here when you can take the next dose.</div><button type="button" class="addmed" data-addmed="1">+ Add a medicine</button>';return}
   box.innerHTML=meds.map(m=>{
     const s=medState(m,now);const C=2*Math.PI*32;
@@ -335,6 +346,7 @@ function renderMeds(){
     </article>`}).join('')+'<button type="button" class="mgbtn" data-managemed="1">Manage medicines</button>';
 }
 function renderMedList(){
+  const meds=myMeds();
   $('mlist').innerHTML=meds.map(m=>`<div class="m"><div><b>${esc(m.name)}</b>${m.dose?' · '+esc(m.dose):''}<div class="small">Every ${esc(m.minHours)} h at least${m.maxPerDay?` · max ${esc(m.maxPerDay)} per 24 h`:''}${stockLeft(m)!=null?` · <span style="${stockLeft(m)<=lowAt(m)?'color:var(--red);font-weight:700':''}">${stockLeft(m)} in stock</span>`:''}</div></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-edit="${esc(m.id)}">Edit</button><button type="button" class="danger" data-delmed="${esc(m.id)}">Remove</button></div></div>`).join('');
   const sel=$('dmed');const keep=sel.value;
   sel.innerHTML=meds.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${m.dose?' ('+esc(m.dose)+')':''}</option>`).join('');
@@ -348,10 +360,11 @@ function entryText(e){
     if(e.ev==='event')return[`<b>Something happened</b>${n}`,'var(--red)'];
     if(e.ev==='note')return[esc(e.note||''),'var(--mute)'];
     return[`<b>${esc(trkVal(e))}</b>${n}`,'var(--trk)']}
+  if(e.type==='note')return[`<span style="white-space:pre-wrap">${esc(e.note||'')}</span>`,'var(--mute)'];
   if(e.type==='dose')return[`<b>${esc(e.name)}</b>${e.dose?' · '+esc(e.dose):''}`,'var(--blue)'];
   return[`${esc((e.syms||[]).join(', '))}${e.sev!=null?` <span class="small">· ${esc(SEV[e.sev]||'')}</span>`:''}${e.note?`<div class="small">${esc(e.note)}</div>`:''}`,'var(--wait)'];
 }
-function renderHist(){histInto(sorted().filter(e=>e.type!=='track'),'hist','more',showDays,'Nothing logged yet. Start with a temperature or how you feel; everything you save shows up here by day.')}
+function renderHist(){histInto(mine().sort((a,b)=>b.t-a.t),'hist','more',showDays,'Nothing logged yet. Start with a temperature or how you feel; everything you save shows up here by day.')}
 function histInto(list,boxId,moreId,days,emptyMsg){
   const cut=new Date();cut.setHours(0,0,0,0);const from=cut.getTime()-(days-1)*DAY;
   const vis=list.filter(e=>e.t>=from);
@@ -371,8 +384,8 @@ function ticks(t0,now,x,W,top,bottom,ty){const span=now-t0;const steps=[1,2,3,6,
 const svg=$('chart');
 function drawChart(){
   const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
-  const now=Date.now(),t0=winStart(entries.filter(e=>e.type==='temp'||e.type==='dose').map(e=>e.t),3);const temps=entries.filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
-  const doses=entries.filter(e=>e.type==='dose'&&e.t>=t0);
+  const now=Date.now(),t0=winStart(mine().filter(e=>e.type==='temp'||e.type==='dose').map(e=>e.t),3);const temps=mine().filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
+  const doses=mine().filter(e=>e.type==='dose'&&e.t>=t0);
   const vals=temps.map(e=>+e.v);const lo=Math.min(36,...vals)-.3,hi=Math.max(39.5,...vals)+.3;
   const L=W<520?30:40,R=10,T=10,B=40;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(Hh-T-B);
   let s=`<rect x="${L}" y="${y(hi)}" width="${W-L-R}" height="${y(38)-y(hi)}" fill="var(--redSoft)"/>`;
@@ -388,15 +401,14 @@ const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
 let view='sick',lev='pain',lval=null,lDays=14,newMode=null;
 try{view=localStorage.getItem('sicklog-view')||'sick'}catch(e){}
 const curLog=()=>trackers.find(t=>t.id===view);
-function setView(v){view=v;try{localStorage.setItem('sicklog-view',v)}catch(e){}lDays=14;lval=null;window.scrollTo(0,0);renderAll()}
+function setView(v){view=v;delete $('tval').dataset.touched;delete $('tmeth').dataset.touched;try{localStorage.setItem('sicklog-view',v)}catch(e){}lDays=14;lval=null;window.scrollTo(0,0);renderAll()}
 function renderViews(){
   const lg=curLog();const sick=!lg;
-  const items=sick?[['tab:temp','Fever'],['tab:sym','Symptoms'],['tab:dose','Medicine']]:[['ev:pain','It hurts'],['ev:event','Happened'],['ev:note','Note']];
-  const key=items.map(i=>i[0]).join();if($('dock').dataset.k!==key){$('dock').dataset.k=key;$('dock').innerHTML=items.map(([k,l])=>`<button type="button" data-dock="${k}">+ ${l}</button>`).join('')}
+  const items=[['tab:temp','Fever'],['tab:sym','Symptoms'],['tab:dose','Medicine'],['tab:note','Note']];
+  const key=items.map(i=>i[0]).join();if($('dock').dataset.k!==key){$('dock').dataset.k=key;$('dock').innerHTML=items.map(([k,l])=>`<button type="button" data-dock="${k}">${l}</button>`).join('')}
   $('views').innerHTML=`<button type="button" data-view="sick" aria-current="${sick}">Sickness</button>`+trackers.map(t=>`<button type="button" data-view="${esc(t.id)}" aria-current="${t.id===view}">${esc(t.name)}</button>`).join('')+`<button type="button" data-view="+">+ New log</button>`;
   $('vtitle').textContent=sick?'Sick log':lg.name;document.title=sick?'Sick log':lg.name+' log';
-  $('v-sick').classList.toggle('hide',!sick);$('meds').classList.toggle('hide',!sick);
-  $('v-log').classList.toggle('hide',sick);$('lhead').classList.toggle('hide',sick);
+  $('v-sick').classList.remove('hide');$('meds').classList.remove('hide');$('v-log').classList.add('hide');$('lhead').classList.add('hide');$('logacts').classList.toggle('hide',sick);
 }
 function renderLog(){
   const lg=curLog();if(!lg)return;
@@ -432,24 +444,24 @@ function drawLog(list){
 const logRO=new ResizeObserver(()=>{if(curLog())drawLog()});logRO.observe(lsvg);
 
 function pickMeth(){const el=$('tmeth');if(el.dataset.touched)return;let m=null;try{m=localStorage.getItem('sicklog-meth')}catch(e){}
-  if(!m){const last=sorted().find(e=>e.type==='temp'&&e.method);m=last&&last.method}
+  if(!m){const last=mine().sort((a,b)=>b.t-a.t).find(e=>e.type==='temp'&&e.method);m=last&&last.method}
   if(m&&[...el.options].some(o=>o.value===m))el.value=m}
-function pickTemp(){const el=$('tval');if(el.dataset.touched)return;const last=sorted().find(e=>e.type==='temp');if(last){el.value=(+last.v).toFixed(1)}}
-function renderAll(){pickMeth();pickTemp();renderViews();renderLog();renderMeds();renderMedList();renderHist();drawChart();doseWarn();tempNote()}
+function pickTemp(){const el=$('tval');if(el.dataset.touched)return;const last=mine().sort((a,b)=>b.t-a.t).find(e=>e.type==='temp');if(last){el.value=(+last.v).toFixed(1)}}
+function renderAll(){pickMeth();pickTemp();renderViews();renderMeds();renderMedList();renderHist();drawChart();doseWarn();tempNote()}
 
 /* ---------- actions ---------- */
 let undoFn=null,toastT=0;
 function toast(msg,undo){$('tmsg').textContent=msg;undoFn=undo;$('tundo').classList.toggle('hide',!undo);$('toast').classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.add('hide'),6000)}
 $('tundo').onclick=()=>{$('toast').classList.add('hide');if(undoFn)undoFn();undoFn=null};
-function addEntry(e){if(!store)return;e.id=e.id||uid();entries.push(e);store.put(e);renderAll();return e}
+function addEntry(e){if(!store)return;e.id=e.id||uid();if(e.logId==null&&e.type!=='track'&&curId()!=='sick')e.logId=curId();entries.push(e);store.put(e);renderAll();return e}
 function delEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;entries=entries.filter(x=>x.id!==id);store.del(id);renderAll();toast('Entry deleted',()=>addEntry(e))}
 function logDose(m,t){const e=addEntry({type:'dose',t,medId:m.id,name:m.name,dose:m.dose||''});if(!e)return;const l=stockLeft(m);
   toast(`${m.name} logged at ${fT(t)}`+(l!=null&&l<=lowAt(m)?(l?` · only ${l} left`:' · that was the last one'):''),()=>delEntry2(e.id))}
 function delEntry2(id){entries=entries.filter(x=>x.id!==id);store.del(id);renderAll()}
-function resetTimes(){const v=toLocalInput(new Date());for(const k of['ttime','stime','dtime','ltime'])if(!document.activeElement||document.activeElement.id!==k)$(k).dataset.dirty||($(k).value=v)}
-for(const k of['ttime','stime','dtime','ltime'])$(k).addEventListener('input',()=>{$(k).dataset.dirty=1;if(k==='dtime')doseWarn()});
+function resetTimes(){const v=toLocalInput(new Date());for(const k of['ttime','stime','dtime','ltime','ntime'])if(!document.activeElement||document.activeElement.id!==k)$(k).dataset.dirty||($(k).value=v)}
+for(const k of['ttime','stime','dtime','ltime','ntime'])$(k).addEventListener('input',()=>{$(k).dataset.dirty=1;if(k==='dtime')doseWarn()});
 const clearDirty=k=>{delete $(k).dataset.dirty;$(k).value=toLocalInput(new Date());hideTime(k)};
-const TIMES=['ttime','stime','dtime','ltime'];
+const TIMES=['ttime','stime','dtime','ltime','ntime'];
 for(const k of TIMES){const inp=$(k),lab=document.querySelector(`label[for="${k}"]`);const row=document.createElement('div');row.className='nowrow';row.id=k+'-row';
   row.innerHTML=`<span>${esc(lab.textContent)}: <b>now</b></span><button type="button" class="linkbtn">change</button>`;lab.before(row);lab.classList.add('hide');inp.classList.add('hide');
   row.querySelector('button').onclick=()=>{showTime(k);try{inp.showPicker()}catch(e){inp.focus()}}}
@@ -496,7 +508,7 @@ $('meds').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
 $('f-med').onsubmit=ev=>{ev.preventDefault();if(!store)return;const name=$('mname').value.trim(),minH=parseFloat($('mmin').value),max=parseInt($('mmax').value,10);
   if(!name||!(minH>0))return;
   const old=meds.find(x=>x.id===editing);const st=parseInt($('mstock').value,10),lw=parseInt($('mlow').value,10);
-  const m={id:editing||uid(),name,dose:$('mdose').value.trim(),minHours:minH,maxPerDay:max>0?max:null,lowAt:lw>=0?lw:null,stockBase:null,stockSince:null};
+  const m={id:editing||uid(),logId:old?(old.logId||null):(curId()==='sick'?null:curId()),name,dose:$('mdose').value.trim(),minHours:minH,maxPerDay:max>0?max:null,lowAt:lw>=0?lw:null,stockBase:null,stockSince:null};
   if(st>=0){if(old&&old.stockBase!=null&&stockLeft(old)===st){m.stockBase=old.stockBase;m.stockSince=old.stockSince}else{m.stockBase=st;m.stockSince=Date.now()}}
   const i=meds.findIndex(x=>x.id===m.id);if(i>=0)meds[i]=m;else meds.push(m);
   store.setMeds();resetMedForm();renderAll();toast(i>=0?`${name} updated`:`${name} added`)};
@@ -521,6 +533,7 @@ function histClick(ev){const d=ev.target.closest('[data-del]');if(d){delEntry(d.
 function openEdit(id){const e=entries.find(x=>x.id===id);if(!e)return;editing2=e;let h='';
   if(e.type==='temp')h=`<label for="ev1">Temperature (°C)</label><input id="ev1" type="number" inputmode="decimal" step="0.1" min="34" max="43" value="${esc((+e.v).toFixed(1))}"><label for="ev2">Measured</label><select id="ev2">${['Ear','Forehead','Mouth','Armpit','Rectal'].map(o=>`<option${o===e.method?' selected':''}>${o}</option>`).join('')}</select>`;
   else if(e.type==='sym')h=`<label for="ev1">Symptoms (separate with commas)</label><input id="ev1" value="${esc((e.syms||[]).join(', '))}"><label for="ev2">How bad</label><select id="ev2"><option value="">Not set</option>${SEV.map((x,i)=>`<option value="${i}"${e.sev===i?' selected':''}>${x}</option>`).join('')}</select><label for="ev3">Note</label><textarea id="ev3" rows="2">${esc(e.note||'')}</textarea>`;
+  else if(e.type==='note')h=`<label for="ev3">Note</label><textarea id="ev3" rows="4">${esc(e.note||'')}</textarea>`;
   else if(e.type==='dose')h=`<p><b>${esc(e.name)}</b>${e.dose?' · '+esc(e.dose):''}</p>`;
   else{if(e.ev==='pain'||(e.ev==null&&e.kind!=='num'))h=`<label for="ev1">Pain (0 to 10)</label><input id="ev1" type="number" inputmode="numeric" min="0" max="10" step="1" value="${esc(e.v)}">`;else if(e.ev==null)h=`<label for="ev1">Value</label><input id="ev1" type="number" step="any" value="${esc(e.v)}">`;
     h+=`<label for="ev3">${e.ev==='event'?'What happened':'Note'}</label><textarea id="ev3" rows="3">${esc(e.note||'')}</textarea>`}
@@ -531,9 +544,12 @@ $('edel').onclick=()=>{if(!editing2)return;closeSheet('editsheet');delEntry(edit
 $('f-edit').onsubmit=ev=>{ev.preventDefault();const e=editing2;if(!e)return;const n={...e,t:fromInput($('etime').value)};const v1=$('ev1')?.value,v3=$('ev3')?.value;
   if(e.type==='temp'){const v=parseFloat(v1);if(isNaN(v)||v<34||v>43){$('ev1').focus();return}n.v=Math.round(v*10)/10;n.method=$('ev2').value}
   else if(e.type==='sym'){n.syms=v1.split(',').map(x=>x.trim()).filter(Boolean);n.sev=$('ev2').value===''?null:+$('ev2').value;n.note=v3.trim()}
+  else if(e.type==='note'){if(!v3.trim()){$('ev3').focus();return}n.note=v3.trim()}
   else if(e.type==='track'){if($('ev1')){const v=parseFloat(v1);if(isNaN(v)){$('ev1').focus();return}n.v=e.ev==='pain'?Math.max(0,Math.min(10,Math.round(v))):v}if(v3!=null)n.note=v3.trim()}
   entries=entries.map(x=>x.id===e.id?n:x);store.put({...n});closeSheet('editsheet');renderAll();toast('Entry updated',()=>{entries=entries.map(x=>x.id===e.id?e:x);store.put({...e});renderAll()})};
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){closeSheet('editsheet');closeSheet('medsheet')}});
+$('f-note').onsubmit=ev=>{ev.preventDefault();const note=$('nnote').value.trim();if(!note){$('nnote').focus();return}
+  const e=addEntry({type:'note',t:fromInput($('ntime').value),note});$('nnote').value='';clearDirty('ntime');if(e)toast('Note saved',()=>delEntry2(e.id))};
 $('views').onclick=ev=>{const b=ev.target.closest('[data-view]');if(!b)return;const v=b.dataset.view;
   if(v==='+'){newMode='new';$('nname').value='';$('nok').textContent='Create log';$('f-new').classList.remove('hide');$('nname').focus();return}
   $('f-new').classList.add('hide');setView(v)};
@@ -560,9 +576,9 @@ $('lcopy').onclick=async()=>{const lg=curLog();if(!lg)return;const list=sorted()
 $('hist').onclick=histClick;
 $('more').onclick=()=>{showDays+=7;renderHist()};
 $('copy').onclick=async()=>{
-  const list=sorted().filter(e=>e.type!=='track'&&e.t>=Date.now()-14*DAY).reverse();let out='Sick log, last 14 days\n',day='';
+  const list=mine().filter(e=>e.t>=Date.now()-14*DAY).sort((a,b)=>a.t-b.t);let out=(curLog()?curLog().name:'Sick')+' log, last 14 days\n',day='';
   for(const e of list){const d=fDay(e.t);if(d!==day){out+=`\n${d}\n`;day=d}
-    out+=`  ${fT(e.t)}  `+(e.type==='temp'?`${(+e.v).toFixed(1)} °C (${e.method||''})`:e.type==='track'?`${e.name}: ${trkVal(e)}${e.note?' – '+e.note:''}`:e.type==='dose'?`Took ${e.name}${e.dose?' '+e.dose:''}`:`${(e.syms||[]).join(', ')}${e.sev!=null?' – '+SEV[e.sev]:''}${e.note?' – '+e.note:''}`)+'\n'}
+    out+=`  ${fT(e.t)}  `+(e.type==='temp'?`${(+e.v).toFixed(1)} °C (${e.method||''})`:e.type==='note'?`Note: ${e.note}`:e.type==='track'?`${trkText(e)}${e.note?' – '+e.note:''}`:e.type==='dose'?`Took ${e.name}${e.dose?' '+e.dose:''}`:`${(e.syms||[]).join(', ')}${e.sev!=null?' – '+SEV[e.sev]:''}${e.note?' – '+e.note:''}`)+'\n'}
   try{await navigator.clipboard.writeText(out);toast('Summary copied')}catch(e){toast('Couldn’t copy here')}};
 
 const WEB=/\.github\.io$/.test(location.hostname);
