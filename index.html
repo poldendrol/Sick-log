@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#22364d">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Sick log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clinical, kind; written for someone in bed with a fever.
+   IDEA: the bedside observation chart a nurse keeps, plus a dose card per medicine.
+   PICTURE: the dose cards with live countdown rings are the picture, top of the page; fever chart below.
+   COLOUR and TYPE: warm paper white, deep slate band, thermometer red for fever, clear mint for "OK to take"; Atkinson Hyperlegible.
+   LAYOUT: one calm column on phones; on wide screens dose cards + log side by side, chart and history full width. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfaf7,#121417);--ink:light-dark(#1b1d21,#eceae5);--mute:light-dark(#62656b,#a3a6ab);
+--card:light-dark(#ffffff,#1c1f24);--line:light-dark(#e4e1da,#2c3037);
+--band:light-dark(#22364d,#18283a);--bandInk:#f4f2ec;--bandMute:#b7c3d1;
+--red:light-dark(#d23f33,#ff6b5e);--redSoft:light-dark(#fbe5e2,#3a1f1d);
+--ok:light-dark(#1f8a5e,#4fd19a);--okSoft:light-dark(#dff3e9,#173328);
+--wait:light-dark(#b8660b,#f0a54a);--trk:light-dark(#7a4fd6,#b79bff);--blue:light-dark(#2d64c8,#7aa7ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(28px,5vw,40px)}h2{font-size:22px;margin-bottom:12px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 max(4vw,14px)}
+header.band{background:var(--band);color:var(--bandInk);padding:22px 0 26px}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:16px}
+.status{font-size:14px;color:var(--bandMute)}
+.grid{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid.two{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
+.meds{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr))}
+.med{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px;display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 14px;align-items:center}
+.med h3{font-size:19px}.med .sub{font-size:14px;color:var(--bandMute)}
+.ring{grid-row:span 3;width:76px;height:76px;position:relative}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;text-align:center;line-height:1.1}
+.when{font-size:17px;font-weight:700}.when.ok{color:#6fe3ae}.when.wait{color:#ffc27a}.when.stop{color:#ff9d93}
+.med .act{grid-column:1/-1;display:flex;gap:8px;margin-top:8px}
+.empty{border:1px dashed rgba(255,255,255,.3);border-radius:16px;padding:18px;color:var(--bandMute)}
+main{padding:22px 0 60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.go{background:#3cc48a;color:#08281a;border:0;font-weight:700;flex:1}
+.ghost{background:transparent;color:inherit;border-color:rgba(255,255,255,.3)}
+.danger{color:var(--red)}
+input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.row{display:flex;flex-wrap:wrap;gap:10px}.row>*{flex:1 1 140px}
+.seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:6px}
+.seg button{flex:1;border:0;background:transparent;padding:0 4px}@media(max-width:420px){.seg button{font-size:15px}}.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
+.temp{display:flex;align-items:center;gap:10px;margin-top:6px}
+.temp input{font-size:40px;font-weight:700;text-align:center;height:72px;max-width:190px}
+.temp button{width:56px;height:56px;font-size:26px;padding:0}
+.tempnote{font-weight:700;min-height:1.5em;margin-top:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border-radius:999px;min-height:40px}.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sev button{min-width:0}
+.scale{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}.scale button{padding:0;font-weight:700}.scale button[aria-pressed=true]{background:var(--trk);color:#fff;border-color:var(--trk)}
+.scalehint{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:4px}
+.spark{display:flex;align-items:flex-end;gap:3px;height:34px;width:120px}.spark i{flex:1;background:var(--trk);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
+.views{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:16px}
+.views button{flex:none;background:transparent;color:var(--bandInk);border-color:rgba(255,255,255,.3);border-radius:999px}
+.views button[aria-current=true]{background:var(--bandInk);color:var(--band);font-weight:700;border-color:var(--bandInk)}
+.newlog{display:flex;gap:8px;flex-wrap:wrap;margin:-6px 0 16px}.newlog input{flex:1 1 180px;background:rgba(255,255,255,.95);color:#1b1d21;border:0}
+.stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+.stat{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:14px}
+.stat small{display:block;color:var(--bandMute);font-size:14px}.stat b{display:block;font-size:22px;line-height:1.2;margin-top:2px}.stat span{font-size:14px;color:var(--bandMute)}
+.warn{background:var(--redSoft);color:var(--red);border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:700}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:8px}
+.day{margin-top:18px}.day h3{font-size:15px;color:var(--mute);font-weight:700;margin-bottom:6px}
+.ent{display:grid;grid-template-columns:62px 12px minmax(0,1fr) 44px;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.ent time{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:6px}
+.ent .x{min-height:36px;padding:0;border:0;background:transparent;color:var(--mute);font-size:20px}
+.mlist .m{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.small{font-size:14px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:14px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:9;max-width:calc(100vw - 24px)}
+.toast button{background:transparent;color:inherit;border-color:currentColor}
+.hide{display:none!important}
+footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
+.addmed{background:transparent;color:var(--bandInk);border:1px dashed rgba(255,255,255,.35);border-radius:16px;min-height:48px}
+.dock{display:none}
+@media(max-width:600px){
+ header.band{padding:10px 0 12px}
+ .top{margin-bottom:8px;flex-wrap:nowrap;align-items:center}
+ h1{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .status{font-size:12px;text-align:right;flex:none;max-width:45%}
+ .views{margin-bottom:10px;gap:6px}.views button{min-height:40px;padding:0 14px;font-size:15px}
+ .meds{gap:8px}
+ .med{grid-template-columns:54px minmax(0,1fr) auto;gap:0 12px;padding:10px 10px 10px 12px;border-radius:14px}
+ .ring{grid-row:1/span 3;width:54px;height:54px}.ring b{font-size:11px}
+ .med h3{font-size:17px}.when{font-size:15px;line-height:1.3}.med .sub{font-size:13px}
+ .med .act{grid-column:3;grid-row:1/span 3;margin:0;flex-direction:column;gap:6px;justify-content:center}
+ .med .act button{flex:none!important;min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
+ .addmed{min-height:44px;font-size:15px}
+ .stats{gap:8px}.stat{padding:10px 12px;border-radius:14px}.stat b{font-size:18px}.stat small,.stat span{font-size:13px}
+ main{padding:12px 0 calc(96px + env(safe-area-inset-bottom))}
+ .grid{gap:12px}.card{padding:14px;border-radius:14px}
+ section.card[style]{margin-top:12px!important}
+ h2{font-size:19px;margin-bottom:8px}
+ label{margin:8px 0 4px}
+ .temp input{font-size:32px;height:60px}.temp button{width:52px;height:52px}
+ .fig{min-height:200px}
+ .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:8;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
+ .dock button{flex:1;min-height:52px;font-weight:700;font-size:15px;padding:0 4px;border-radius:12px;background:var(--bg)}
+ .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:no-preference){.ring circle{transition:stroke-dashoffset .6s ease}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top"><h1 id="vtitle">Sick log</h1><span class="status" id="status">Loading your log…</span></div>
+  <nav class="views" id="views" aria-label="Your logs"></nav>
+  <form class="newlog hide" id="f-new"><input id="nname" placeholder="Name, e.g. Ankle" maxlength="40" aria-label="Log name"><button type="submit" class="pri" id="nok">Create log</button><button type="button" class="ghost" id="ncancel">Cancel</button></form>
+  <div class="meds" id="meds"></div>
+  <div class="stats hide" id="lhead"></div>
+</div></header>
+<main class="wrap">
+<div id="v-sick">
+  <div class="grid two">
+    <section class="card" aria-labelledby="logh">
+      <h2 id="logh">Log something</h2>
+      <div class="seg" role="group" aria-label="What to log">
+        <button type="button" data-tab="temp" aria-pressed="true">Fever</button>
+        <button type="button" data-tab="sym" aria-pressed="false">Symptoms</button>
+        <button type="button" data-tab="dose" aria-pressed="false">Medicine</button>
+      </div>
+      <form id="f-temp" data-pane="temp">
+        <label for="tval">Temperature (°C)</label>
+        <div class="temp"><button type="button" id="tdn" aria-label="Lower 0.1">−</button><input id="tval" type="number" inputmode="decimal" step="0.1" min="34" max="43" value="37.0"><button type="button" id="tup" aria-label="Raise 0.1">+</button></div>
+        <div class="tempnote" id="tnote"></div>
+        <div class="row"><div><label for="tmeth">Measured</label><select id="tmeth"><option>Ear</option><option>Forehead</option><option>Mouth</option><option>Armpit</option><option>Rectal</option></select></div>
+        <div><label for="ttime">Time</label><input id="ttime" type="datetime-local"></div></div>
+        <div class="actions"><button class="pri" type="submit">Save temperature</button></div>
+      </form>
+      <form id="f-sym" data-pane="sym" class="hide">
+        <label>How do you feel? Tap all that apply</label>
+        <div class="chips" id="chips"></div>
+        <div class="row" style="margin-top:6px"><div><label for="symx">Something else</label><input id="symx" placeholder="e.g. ear ache"></div></div>
+        <label>How bad overall</label>
+        <div class="seg sev" id="sev" role="group" aria-label="Severity"></div>
+        <label for="snote">Note (optional)</label><textarea id="snote" rows="2"></textarea>
+        <label for="stime">Time</label><input id="stime" type="datetime-local">
+        <div class="actions"><button class="pri" type="submit">Save symptoms</button></div>
+      </form>
+      <form id="f-dose" data-pane="dose" class="hide">
+        <label for="dmed">Medicine</label><select id="dmed"></select>
+        <label for="dtime">Taken at</label><input id="dtime" type="datetime-local">
+        <div id="dwarn" class="warn hide"></div>
+        <div class="actions"><button class="pri" type="submit" id="dsave">Save dose</button></div>
+        <p class="small" id="dnone">Add a medicine below first.</p>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="medh">
+      <h2 id="medh">My medicines</h2>
+      <p class="small" style="margin-top:-6px">Set the minimum time between doses and the maximum per 24 hours from the package leaflet, or ask your pharmacist or doctor.</p>
+      <div class="mlist" id="mlist"></div>
+      <form id="f-med">
+        <h3 id="medfh" style="font-size:17px;margin-top:14px">Add a medicine</h3>
+        <div class="row"><div><label for="mname">Name</label><input id="mname" required placeholder="e.g. Paracetamol" list="mnames"></div>
+        <div><label for="mdose">Dose per intake</label><input id="mdose" placeholder="e.g. 1 tablet, 500 mg"></div></div>
+        <div class="row"><div><label for="mmin">Wait at least (hours)</label><input id="mmin" type="number" inputmode="decimal" step="0.5" min="0.5" max="72" required></div>
+        <div><label for="mmax">Max doses per 24 h</label><input id="mmax" type="number" inputmode="numeric" step="1" min="1" max="24" placeholder="optional"></div></div>
+        <datalist id="mnames"><option>Paracetamol</option><option>Ibuprofen</option><option>Dafalgan</option><option>Perdolan</option><option>Nurofen</option><option>Antibiotic</option><option>Cough syrup</option><option>Nasal spray</option><option>Throat lozenge</option></datalist>
+        <div class="actions"><button class="pri" type="submit" id="msave">Add medicine</button><button type="button" id="mcancel" class="hide">Cancel</button></div>
+      </form>
+    </section>
+  </div>
+  <section class="card" style="margin-top:18px" aria-labelledby="chh">
+    <h2 id="chh">Temperature, last 3 days</h2>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Temperature chart"></svg></div>
+    <div class="legend"><span><span style="color:var(--red)">●</span> temperature</span><span>shaded: 38 °C and above</span><span><span style="color:var(--blue)">▲</span> medicine taken</span></div>
+  </section>
+  <section class="card" style="margin-top:18px" aria-labelledby="hh">
+    <div class="top" style="margin:0"><h2 id="hh" style="margin:0">History</h2><button type="button" id="copy">Copy summary for doctor</button></div>
+    <div id="hist"></div>
+    <div class="actions"><button type="button" id="more" class="hide">Show older days</button></div>
+  </section>
+</div>
+<div id="v-log" class="hide">
+  <div class="grid two">
+    <section class="card" aria-labelledby="lh">
+      <h2 id="lh">Add to log</h2>
+      <div class="seg" role="group" id="lseg" aria-label="What happened">
+        <button type="button" data-ev="pain" aria-pressed="true">It hurts</button>
+        <button type="button" data-ev="event" aria-pressed="false">Something happened</button>
+        <button type="button" data-ev="note" aria-pressed="false">Note</button>
+      </div>
+      <form id="f-log">
+        <div id="lpainw"><label>How much does it hurt?</label><div class="scale" id="lscale"></div><div class="scalehint"><span>0 = no pain</span><span>10 = worst</span></div></div>
+        <label for="lnote" id="lnotel">Note (optional)</label><textarea id="lnote" rows="3"></textarea>
+        <label for="ltime">Time</label><input id="ltime" type="datetime-local">
+        <div class="actions"><button class="pri" type="submit" id="lsave">Save</button></div>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="lch">
+      <h2 id="lch">Last 14 days</h2>
+      <div class="fig" style="min-height:220px"><svg id="lchart" role="img" aria-label="Pain over the last 14 days"></svg></div>
+      <div class="legend"><span><span style="color:var(--trk)">●</span> pain score</span><span><span style="color:var(--red)">◆</span> something happened</span><span><span style="color:var(--mute)">■</span> note</span></div>
+    </section>
+  </div>
+  <section class="card" style="margin-top:18px" aria-labelledby="lhh">
+    <div class="top" style="margin:0"><h2 id="lhh" style="margin:0">History</h2><button type="button" id="lcopy">Copy as text</button></div>
+    <div id="lhist"></div>
+    <div class="actions"><button type="button" id="lmore" class="hide">Show older days</button></div>
+    <div class="actions" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
+  </section>
+</div>
+  <section class="card hide" id="backup" style="margin-top:18px" aria-labelledby="bkh">
+    <h2 id="bkh">Backup</h2>
+    <p class="small" style="margin-top:-4px">Your log is saved only on this device. Export a backup now and then, and import it on a new phone or after clearing your browser.</p>
+    <div class="actions"><button type="button" id="bkexp">Export backup</button><label class="pri" for="bkimp" style="display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border-radius:12px;margin:0;color:var(--bg);cursor:pointer">Import backup</label><input type="file" id="bkimp" accept="application/json,.json" class="hide"></div>
+  </section>
+  <footer>Times are 24-hour, in your device's time zone. The 24-hour maximum counts doses in the last 24 hours, not since midnight. This log helps you keep track; it does not replace advice from a doctor or pharmacist. Call 112 in an emergency, or your GP or the after-hours doctor line 1733 in Belgium.</footer>
+</main>
+<nav class="dock" id="dock" aria-label="Quick add"></nav>
+<div class="toast hide" id="toast" role="status"><span id="tmsg"></span><button type="button" id="tundo">Undo</button></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H=3600e3,DAY=24*H;
+const pad=n=>String(n).padStart(2,'0');
+const toLocalInput=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const fromInput=v=>{const d=v?new Date(v):null;return d&&!isNaN(d)?d.getTime():Date.now()};
+const fT=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});
+const sameDay=(a,b)=>new Date(a).toDateString()===new Date(b).toDateString();
+const fDay=t=>{const n=Date.now();if(sameDay(t,n))return'Today';if(sameDay(t,n-DAY))return'Yesterday';return new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})};
+const fWhen=t=>(sameDay(t,Date.now())?'':(sameDay(t,Date.now()+DAY)?'tomorrow ':fDay(t)+' '))+fT(t);
+const fDur=ms=>{const m=Math.ceil(ms/60e3);if(m<=1)return'under a minute';const h=Math.floor(m/60),r=m%60;return h?`${h} h ${pad(r)} min`:`${m} min`};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const tempClass=v=>v>=39.5?['High fever','var(--red)']:v>=38?['Fever','var(--red)']:v>=37.5?['Slightly raised','var(--wait)']:v<35.5?['Low, measure again','var(--blue)']:['Normal','var(--ok)'];
+const SYMS=['Headache','Sore throat','Cough','Runny nose','Blocked nose','Chills','Sweating','Muscle aches','Tired','Nausea','Vomiting','Diarrhoea','Dizzy','Short of breath','Earache','No appetite'];
+const SEV=['Mild','Moderate','Bad','Very bad'];
+
+let meds=[],trackers=[],entries=[],store=null,readOnly=false,showDays=7,editing=null;
+
+/* ---------- storage: private per-person db, else this browser ---------- */
+const LS='sicklog-v1';
+const local={
+  load(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');meds=j.meds||[];trackers=j.trackers||[];entries=j.entries||[]}catch(e){}},
+  save(){try{localStorage.setItem(LS,JSON.stringify({meds,trackers,entries}))}catch(e){}},
+  async setMeds(){this.save()},async put(e){this.save()},async del(id){this.save()}
+};
+function cloud(db,id){
+  const medsRef=db.doc('data/users/'+id+'/meds');
+  const col=db.doc('data/users/'+id+'/profile').collection('entries');
+  let chain=Promise.resolve();
+  const guard=p=>p.catch(e=>{if(e&&e.code==='invalid_argument'){readOnly=true;setStatus('This view can’t save changes.')}else if(e&&e.code==='quota_exceeded'){setStatus('Storage is full; delete old entries.')}else setStatus('Couldn’t save just now; try again.');throw e});
+  const timer=setTimeout(()=>setStatus('Can’t reach your saved log yet; it may be out of date.'),10000);
+  let gotM=false,gotE=false;const done=s=>{if(gotM&&gotE&&!s.metadata.fromCache){clearTimeout(timer);setStatus('Saved to your account')}};
+  medsRef.onSnapshot(s=>{{const d=JSON.parse(JSON.stringify((s.exists&&s.data())||{}));meds=d.list||[];trackers=d.trackers||[]}gotM=true;done(s);renderAll()},e=>{clearTimeout(timer);setStatus('Can’t load your medicines right now.')});
+  col.orderBy('t','desc').limit(1000).onSnapshot(s=>{entries=s.docs.map(d=>({...JSON.parse(JSON.stringify(d.data())),id:d.id}));gotE=true;done(s);renderAll()},e=>{clearTimeout(timer);setStatus('Can’t load your log right now.')});
+  return{
+    setMeds(){const body=JSON.parse(JSON.stringify({list:meds,trackers}));chain=chain.then(()=>guard(medsRef.set(body))).catch(()=>{});return chain},
+    put(e){const {id,...body}=e;return guard(col.doc(id).set(body)).catch(()=>{})},
+    del(id){return guard(col.doc(id).delete()).catch(()=>{})}
+  };
+}
+function setStatus(t){$('status').textContent=t}
+async function init(){
+  let db=null,user=null;
+  try{if(window.claude&&claude.use)[db,user]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}
+  let id=null,owner=false;try{id=user?await user.id():null;owner=user?!!(await user.isOwner()):false}catch(e){}
+  if(db&&id&&owner){store=cloud(db,id)}
+  else{store=local;local.load();setStatus('Saved on this device');renderAll()}
+}
+
+/* ---------- logic ---------- */
+const trkText=e=>e.ev==='pain'?`Pain ${e.v}/10`:e.ev==='event'?'Something happened':e.ev==='note'?'Note':trkVal(e);
+const trkVal=e=>e.kind==='num'?`${e.v}${e.unit?' '+e.unit:''}`:`${e.v}/10`;
+const sorted=()=>entries.slice().sort((a,b)=>b.t-a.t);
+function medState(m,now=Date.now()){
+  const doses=entries.filter(e=>e.type==='dose'&&e.medId===m.id&&e.t<=now).sort((a,b)=>b.t-a.t);
+  const last=doses[0];const minMs=(+m.minHours||0)*H;
+  const in24=doses.filter(e=>e.t>now-DAY);
+  let next=last?last.t+minMs:now,why='wait';
+  if(m.maxPerDay&&in24.length>=m.maxPerDay){const k=in24[m.maxPerDay-1];const t=k.t+DAY;if(t>next){next=t;why='max'}}
+  return{last,in24:in24.length,next,why,ready:next<=now,minMs};
+}
+function checkDose(m,t){
+  const doses=entries.filter(e=>e.type==='dose'&&e.medId===m.id);
+  const msgs=[];const minMs=(+m.minHours||0)*H;
+  const near=doses.find(e=>Math.abs(e.t-t)<minMs);
+  if(near)msgs.push(`Only ${fDur(Math.abs(t-near.t))} from the dose at ${fWhen(near.t)}; you set at least ${m.minHours} h.`);
+  if(m.maxPerDay){const n=doses.filter(e=>e.t>t-DAY&&e.t<=t).length+1;if(n>m.maxPerDay)msgs.push(`That would be ${n} doses in 24 hours; your maximum is ${m.maxPerDay}.`)}
+  return msgs;
+}
+
+/* ---------- render ---------- */
+function renderMeds(){
+  const box=$('meds');const now=Date.now();
+  if(!meds.length){box.innerHTML='<div class="empty">No medicines yet. Add one and a timer shows here when you can take the next dose.</div><button type="button" class="addmed" data-addmed="1">+ Add a medicine</button>';return}
+  box.innerHTML=meds.map(m=>{
+    const s=medState(m,now);const C=2*Math.PI*32;
+    let frac=1,cls='ok',line='OK to take now',centre='Now';
+    if(!s.ready){const span=s.why==='max'?DAY:s.minMs||1;frac=Math.max(0,Math.min(1,1-(s.next-now)/span));cls=s.why==='max'?'stop':'wait';line=(s.why==='max'?'Daily max reached · ':'')+'next at '+fWhen(s.next);centre=fDur(s.next-now).replace(' min','m').replace(' h ','h ')}
+    const col=cls==='ok'?'#6fe3ae':cls==='wait'?'#ffc27a':'#ff9d93';
+    return `<article class="med" data-id="${esc(m.id)}">
+      <div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="7"/><circle cx="38" cy="38" r="32" fill="none" stroke="${col}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}"/></svg><b>${esc(centre)}</b></div>
+      <h3>${esc(m.name)}</h3>
+      <div class="when ${cls}">${esc(line)}</div>
+      <div class="sub">${s.last?'Last: '+esc(fWhen(s.last.t)):'Not taken yet'}${m.maxPerDay?` · ${s.in24} of ${esc(m.maxPerDay)} in 24 h`:''}</div>
+      <div class="act"><button type="button" class="${s.ready?'go':'ghost'}" data-take="${esc(m.id)}" style="flex:1">${s.ready?'Took it now':'Took anyway'}</button><button type="button" class="ghost" data-other="${esc(m.id)}">Other time</button></div>
+    </article>`}).join('')+'<button type="button" class="addmed" data-addmed="1">+ Add medicine</button>';
+}
+function renderMedList(){
+  $('mlist').innerHTML=meds.map(m=>`<div class="m"><div><b>${esc(m.name)}</b>${m.dose?' · '+esc(m.dose):''}<div class="small">Every ${esc(m.minHours)} h at least${m.maxPerDay?` · max ${esc(m.maxPerDay)} per 24 h`:''}</div></div><div class="row" style="flex-wrap:nowrap"><button type="button" data-edit="${esc(m.id)}">Edit</button><button type="button" class="danger" data-delmed="${esc(m.id)}">Remove</button></div></div>`).join('');
+  const sel=$('dmed');const keep=sel.value;
+  sel.innerHTML=meds.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}${m.dose?' ('+esc(m.dose)+')':''}</option>`).join('');
+  if(meds.some(m=>m.id===keep))sel.value=keep;
+  $('dnone').classList.toggle('hide',meds.length>0);$('dsave').disabled=!meds.length;
+}
+function entryText(e){
+  if(e.type==='temp'){const[c,colr]=tempClass(e.v);return[`<b>${esc((+e.v).toFixed(1))} °C</b> <span style="color:${colr}">${c}</span> <span class="small">${esc(e.method||'')}</span>`,colr]}
+  if(e.type==='track'){const n=e.note?`<div class="small">${esc(e.note)}</div>`:'';
+    if(e.ev==='pain')return[`<b>Pain ${esc(e.v)}/10</b>${n}`,'var(--trk)'];
+    if(e.ev==='event')return[`<b>Something happened</b>${n}`,'var(--red)'];
+    if(e.ev==='note')return[esc(e.note||''),'var(--mute)'];
+    return[`<b>${esc(trkVal(e))}</b>${n}`,'var(--trk)']}
+  if(e.type==='dose')return[`<b>${esc(e.name)}</b>${e.dose?' · '+esc(e.dose):''}`,'var(--blue)'];
+  return[`${esc((e.syms||[]).join(', '))}${e.sev!=null?` <span class="small">· ${esc(SEV[e.sev]||'')}</span>`:''}${e.note?`<div class="small">${esc(e.note)}</div>`:''}`,'var(--wait)'];
+}
+function renderHist(){histInto(sorted().filter(e=>e.type!=='track'),'hist','more',showDays,'Nothing logged yet. Start with a temperature or how you feel; everything you save shows up here by day.')}
+function histInto(list,boxId,moreId,days,emptyMsg){
+  const cut=new Date();cut.setHours(0,0,0,0);const from=cut.getTime()-(days-1)*DAY;
+  const vis=list.filter(e=>e.t>=from);
+  if(!list.length){$(boxId).innerHTML=`<p class="small">${emptyMsg}</p>`;$(moreId).classList.add('hide');return}
+  const groups=[];for(const e of vis){const k=new Date(e.t).toDateString();let g=groups[groups.length-1];if(!g||g.k!==k)groups.push(g={k,t:e.t,items:[]});g.items.push(e)}
+  $(boxId).innerHTML=groups.map(g=>`<div class="day"><h3>${esc(fDay(g.t))}</h3>${g.items.map(e=>{const[h,c]=entryText(e);return`<div class="ent"><time>${fT(e.t)}</time><span class="dot" style="background:${c}"></span><div>${h}</div><button type="button" class="x" data-del="${esc(e.id)}" aria-label="Delete entry">×</button></div>`}).join('')}</div>`).join('')||'<p class="small">Nothing in the last days.</p>';
+  $(moreId).classList.toggle('hide',!list.some(e=>e.t<from));
+}
+const svg=$('chart');
+function drawChart(){
+  const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
+  const now=Date.now(),t0=now-3*DAY;const temps=entries.filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
+  const doses=entries.filter(e=>e.type==='dose'&&e.t>=t0);
+  const vals=temps.map(e=>+e.v);const lo=Math.min(36,...vals)-.3,hi=Math.max(39.5,...vals)+.3;
+  const L=W<520?30:40,R=10,T=10,B=40;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(Hh-T-B);
+  let s=`<rect x="${L}" y="${y(hi)}" width="${W-L-R}" height="${y(38)-y(hi)}" fill="var(--redSoft)"/>`;
+  for(let v=Math.ceil(lo);v<=hi;v++)s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}°</text>`;
+  const d0=new Date(t0);d0.setHours(24,0,0,0);
+  for(let t=d0.getTime();t<now;t+=DAY)s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${Hh-B}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(t)+4}" y="${Hh-6}" font-size="12" fill="var(--mute)">${esc(fDay(t+H))}</text>`;
+  for(const e of doses)s+=`<path d="M${x(e.t)-5},${Hh-B+14} l5,-9 l5,9z" fill="var(--blue)"><title>${esc(e.name)} ${fT(e.t)}</title></path>`;
+  if(temps.length>1)s+=`<polyline fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round" points="${temps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
+  for(const e of temps)s+=`<circle cx="${x(e.t)}" cy="${y(e.v)}" r="4.5" fill="var(--card)" stroke="var(--red)" stroke-width="2.5"><title>${esc((+e.v).toFixed(1))} °C at ${fT(e.t)}</title></circle>`;
+  if(!temps.length)s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">No temperatures in the last 3 days</text>`;
+  svg.innerHTML=s;
+}
+const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
+let view='sick',lev='pain',lval=null,lDays=14,newMode=null;
+try{view=localStorage.getItem('sicklog-view')||'sick'}catch(e){}
+const curLog=()=>trackers.find(t=>t.id===view);
+function setView(v){view=v;try{localStorage.setItem('sicklog-view',v)}catch(e){}lDays=14;lval=null;window.scrollTo(0,0);renderAll()}
+function renderViews(){
+  const lg=curLog();const sick=!lg;
+  const items=sick?[['tab:temp','Fever'],['tab:sym','Symptoms'],['tab:dose','Medicine']]:[['ev:pain','It hurts'],['ev:event','Happened'],['ev:note','Note']];
+  const key=items.map(i=>i[0]).join();if($('dock').dataset.k!==key){$('dock').dataset.k=key;$('dock').innerHTML=items.map(([k,l])=>`<button type="button" data-dock="${k}">+ ${l}</button>`).join('')}
+  $('views').innerHTML=`<button type="button" data-view="sick" aria-current="${sick}">Sickness</button>`+trackers.map(t=>`<button type="button" data-view="${esc(t.id)}" aria-current="${t.id===view}">${esc(t.name)}</button>`).join('')+`<button type="button" data-view="+">+ New log</button>`;
+  $('vtitle').textContent=sick?'Sick log':lg.name;document.title=sick?'Sick log':lg.name+' log';
+  $('v-sick').classList.toggle('hide',!sick);$('meds').classList.toggle('hide',!sick);
+  $('v-log').classList.toggle('hide',sick);$('lhead').classList.toggle('hide',sick);
+}
+function renderLog(){
+  const lg=curLog();if(!lg)return;
+  const list=sorted().filter(e=>e.type==='track'&&e.trackerId===lg.id);
+  const pains=list.filter(e=>e.ev==='pain'),evs=list.filter(e=>e.ev==='event'),wk=list.filter(e=>e.t>=Date.now()-7*DAY),wkp=wk.filter(e=>e.ev==='pain');
+  const stat=(l,b,sub)=>`<div class="stat"><small>${l}</small><b>${esc(b)}</b><span>${esc(sub)}</span></div>`;
+  $('lhead').innerHTML=stat('Last pain',pains[0]?pains[0].v+'/10':'–',pains[0]?fWhen(pains[0].t):'Nothing yet')+
+    stat('Last time something happened',evs[0]?fWhen(evs[0].t):'–',evs[0]?(evs[0].note||'').slice(0,60):'Nothing yet')+
+    stat('Entries this week',String(wk.length),wkp.length?'average pain '+(wkp.reduce((a,e)=>a+e.v,0)/wkp.length).toFixed(1)+'/10':'no pain scores');
+  $('lh').textContent='Add to '+lg.name;
+  document.querySelectorAll('#lseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ev===lev));
+  $('lpainw').classList.toggle('hide',lev!=='pain');
+  $('lnotel').textContent=lev==='event'?'What happened?':lev==='note'?'Note':'Note (optional)';
+  $('lnote').placeholder=lev==='event'?'e.g. twisted it on the stairs':lev==='note'?'e.g. iced it for 20 min':'e.g. after walking';
+  $('lscale').innerHTML=Array.from({length:11},(_,i)=>`<button type="button" data-v="${i}" aria-pressed="${lval===i}">${i}</button>`).join('');
+  histInto(list,'lhist','lmore',lDays,`Nothing in your ${esc(lg.name)} log yet. Tap “It hurts” or “Something happened” above to add the first entry.`);
+  drawLog(list);
+}
+const lsvg=$('lchart');
+function drawLog(list){
+  const W=lsvg.clientWidth,Hh=lsvg.clientHeight;if(!W)return;list=list||sorted().filter(e=>e.type==='track'&&e.trackerId===view);
+  const now=Date.now(),t0=now-14*DAY,L=28,R=10,T=18,B=30;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(10-v)/10*(Hh-T-B);
+  let s='';for(const v of[0,5,10])s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
+  const d0=new Date(t0);d0.setHours(24,0,0,0);const step=W<520?7:2;let k=0;
+  for(let t=d0.getTime();t<now;t+=DAY,k++)if(k%step===0)s+=`<text x="${x(t)}" y="${Hh-8}" font-size="12" fill="var(--mute)">${esc(new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</text>`;
+  const ps=list.filter(e=>e.ev==='pain'&&e.t>=t0).sort((a,b)=>a.t-b.t);
+  if(ps.length>1)s+=`<polyline fill="none" stroke="var(--trk)" stroke-width="2.5" stroke-linejoin="round" points="${ps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
+  for(const e of ps)s+=`<circle cx="${x(e.t)}" cy="${y(e.v)}" r="4.5" fill="var(--card)" stroke="var(--trk)" stroke-width="2.5"><title>Pain ${esc(e.v)}/10 ${esc(fDay(e.t))} ${fT(e.t)}</title></circle>`;
+  for(const e of list.filter(e=>e.ev==='event'&&e.t>=t0))s+=`<path d="M${x(e.t)},${T-12} l6,6 l-6,6 l-6,-6z" fill="var(--red)"><title>${esc(e.note||'Something happened')} ${esc(fDay(e.t))} ${fT(e.t)}</title></path>`;
+  for(const e of list.filter(e=>e.ev==='note'&&e.t>=t0))s+=`<rect x="${x(e.t)-4}" y="${Hh-B-8}" width="8" height="8" fill="var(--mute)"><title>${esc(e.note)} ${fT(e.t)}</title></rect>`;
+  if(!list.some(e=>e.t>=t0))s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">Nothing in the last 14 days</text>`;
+  lsvg.innerHTML=s;
+}
+const logRO=new ResizeObserver(()=>{if(curLog())drawLog()});logRO.observe(lsvg);
+
+function renderAll(){renderViews();renderLog();renderMeds();renderMedList();renderHist();drawChart();doseWarn();tempNote()}
+
+/* ---------- actions ---------- */
+let undoFn=null,toastT=0;
+function toast(msg,undo){$('tmsg').textContent=msg;undoFn=undo;$('tundo').classList.toggle('hide',!undo);$('toast').classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.add('hide'),6000)}
+$('tundo').onclick=()=>{$('toast').classList.add('hide');if(undoFn)undoFn();undoFn=null};
+function addEntry(e){if(!store)return;e.id=e.id||uid();entries.push(e);store.put(e);renderAll();return e}
+function delEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;entries=entries.filter(x=>x.id!==id);store.del(id);renderAll();toast('Entry deleted',()=>addEntry(e))}
+function logDose(m,t){const e=addEntry({type:'dose',t,medId:m.id,name:m.name,dose:m.dose||''});if(e)toast(`${m.name} logged at ${fT(t)}`,()=>delEntry2(e.id))}
+function delEntry2(id){entries=entries.filter(x=>x.id!==id);store.del(id);renderAll()}
+function resetTimes(){const v=toLocalInput(new Date());for(const k of['ttime','stime','dtime','ltime'])if(!document.activeElement||document.activeElement.id!==k)$(k).dataset.dirty||($(k).value=v)}
+for(const k of['ttime','stime','dtime','ltime'])$(k).addEventListener('input',()=>{$(k).dataset.dirty=1;if(k==='dtime')doseWarn()});
+const clearDirty=k=>{delete $(k).dataset.dirty;$(k).value=toLocalInput(new Date())};
+
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+function showTab(t){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===t));document.querySelectorAll('[data-pane]').forEach(p=>p.classList.toggle('hide',p.dataset.pane!==t));if(t==='dose')doseWarn()}
+
+function tempNote(){const v=parseFloat($('tval').value);if(isNaN(v)){$('tnote').textContent='';return}const[c,col]=tempClass(v);$('tnote').textContent=c;$('tnote').style.color=col}
+$('tval').oninput=tempNote;
+const bump=d=>{const v=(parseFloat($('tval').value)||37)+d;$('tval').value=v.toFixed(1);tempNote()};
+$('tup').onclick=()=>bump(.1);$('tdn').onclick=()=>bump(-.1);
+$('f-temp').onsubmit=ev=>{ev.preventDefault();const v=parseFloat($('tval').value);if(isNaN(v)||v<34||v>43){$('tnote').textContent='Enter a temperature between 34 and 43 °C';$('tnote').style.color='var(--red)';return}
+  const e=addEntry({type:'temp',t:fromInput($('ttime').value),v:Math.round(v*10)/10,method:$('tmeth').value});clearDirty('ttime');if(e)toast(`${e.v.toFixed(1)} °C saved`,()=>delEntry2(e.id))};
+
+let pick=new Set(),sev=null;
+$('chips').innerHTML=SYMS.map(s=>`<button type="button" class="chip" aria-pressed="false" data-sym="${esc(s)}">${esc(s)}</button>`).join('');
+$('sev').innerHTML=SEV.map((s,i)=>`<button type="button" aria-pressed="false" data-sev="${i}">${s}</button>`).join('');
+$('chips').onclick=ev=>{const b=ev.target.closest('[data-sym]');if(!b)return;const s=b.dataset.sym;pick.has(s)?pick.delete(s):pick.add(s);b.setAttribute('aria-pressed',pick.has(s))};
+$('sev').onclick=ev=>{const b=ev.target.closest('[data-sev]');if(!b)return;sev=+b.dataset.sev;$('sev').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.sev===sev))};
+$('f-sym').onsubmit=ev=>{ev.preventDefault();const syms=[...pick];const x=$('symx').value.trim();if(x)syms.push(x);const note=$('snote').value.trim();
+  if(!syms.length&&!note&&sev==null){$('symx').focus();return}
+  const e=addEntry({type:'sym',t:fromInput($('stime').value),syms,sev,note});
+  pick.clear();sev=null;$('symx').value='';$('snote').value='';document.querySelectorAll('#chips button,#sev button').forEach(b=>b.setAttribute('aria-pressed','false'));clearDirty('stime');
+  if(e)toast('Symptoms saved',()=>delEntry2(e.id))};
+
+let confirmDose=false;
+function doseWarn(){const m=meds.find(x=>x.id===$('dmed').value);const w=$('dwarn');confirmDose=false;$('dsave').textContent='Save dose';
+  if(!m){w.classList.add('hide');return}const msgs=checkDose(m,fromInput($('dtime').value));w.classList.toggle('hide',!msgs.length);w.innerHTML=msgs.map(esc).join('<br>')}
+$('dmed').onchange=doseWarn;
+$('f-dose').onsubmit=ev=>{ev.preventDefault();const m=meds.find(x=>x.id===$('dmed').value);if(!m)return;const t=fromInput($('dtime').value);
+  if(checkDose(m,t).length&&!confirmDose){doseWarn();confirmDose=true;$('dsave').textContent='Save anyway';return}
+  logDose(m,t);clearDirty('dtime');doseWarn()};
+
+$('meds').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.addmed){resetMedForm();$('f-med').scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>$('mname').focus({preventScroll:true}),350);return}
+  const m=meds.find(x=>x.id===(b.dataset.take||b.dataset.other));if(!m)return;
+  if(b.dataset.other){showTab('dose');$('dmed').value=m.id;doseWarn();$('dtime').focus();$('f-dose').scrollIntoView({behavior:'smooth',block:'center'});return}
+  const s=medState(m);if(!s.ready&&b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Too early. Tap again';setTimeout(()=>{if(b.isConnected){b.dataset.confirm='';b.textContent='Took anyway'}},4000);return}
+  logDose(m,Date.now())};
+
+$('f-med').onsubmit=ev=>{ev.preventDefault();if(!store)return;const name=$('mname').value.trim(),minH=parseFloat($('mmin').value),max=parseInt($('mmax').value,10);
+  if(!name||!(minH>0))return;
+  const m={id:editing||uid(),name,dose:$('mdose').value.trim(),minHours:minH,maxPerDay:max>0?max:null};
+  const i=meds.findIndex(x=>x.id===m.id);if(i>=0)meds[i]=m;else meds.push(m);
+  store.setMeds();resetMedForm();renderAll();toast(i>=0?`${name} updated`:`${name} added`)};
+function resetMedForm(){editing=null;$('f-med').reset();$('medfh').textContent='Add a medicine';$('msave').textContent='Add medicine';$('mcancel').classList.add('hide')}
+$('mcancel').onclick=resetMedForm;
+$('mlist').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.edit){const m=meds.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;$('mname').value=m.name;$('mdose').value=m.dose||'';$('mmin').value=m.minHours;$('mmax').value=m.maxPerDay||'';$('medfh').textContent='Edit '+m.name;$('msave').textContent='Save changes';$('mcancel').classList.remove('hide');$('mname').focus();return}
+  if(b.dataset.delmed){const i=meds.findIndex(x=>x.id===b.dataset.delmed);if(i<0)return;const[m]=meds.splice(i,1);store.setMeds();renderAll();toast(`${m.name} removed (its past doses stay in history)`,()=>{meds.splice(i,0,m);store.setMeds();renderAll()})}};
+
+$('dock').onclick=ev=>{const b=ev.target.closest('[data-dock]');if(!b)return;const[k,v]=b.dataset.dock.split(':');
+  if(k==='tab'){showTab(v);$('logh').closest('section').scrollIntoView({behavior:'smooth',block:'start'})}
+  else{lev=v;renderLog();$('lh').closest('section').scrollIntoView({behavior:'smooth',block:'start'})}};
+$('views').onclick=ev=>{const b=ev.target.closest('[data-view]');if(!b)return;const v=b.dataset.view;
+  if(v==='+'){newMode='new';$('nname').value='';$('nok').textContent='Create log';$('f-new').classList.remove('hide');$('nname').focus();return}
+  $('f-new').classList.add('hide');setView(v)};
+$('ncancel').onclick=()=>$('f-new').classList.add('hide');
+$('f-new').onsubmit=ev=>{ev.preventDefault();if(!store)return;const name=$('nname').value.trim();if(!name){$('nname').focus();return}
+  if(newMode==='rename'){const lg=curLog();if(lg){lg.name=name;store.setMeds()}$('f-new').classList.add('hide');renderAll();return}
+  const t={id:uid(),name,kind:'log'};trackers.push(t);store.setMeds();$('f-new').classList.add('hide');setView(t.id);toast(`${name} log created`)};
+$('lrename').onclick=()=>{const lg=curLog();if(!lg)return;newMode='rename';$('nname').value=lg.name;$('nok').textContent='Rename';$('f-new').classList.remove('hide');window.scrollTo(0,0);$('nname').focus()};
+$('ldel').onclick=()=>{const i=trackers.findIndex(t=>t.id===view);if(i<0)return;const[t]=trackers.splice(i,1);store.setMeds();setView('sick');
+  toast(`${t.name} log deleted`,()=>{trackers.splice(i,0,t);store.setMeds();setView(t.id)})};
+$('lseg').onclick=ev=>{const b=ev.target.closest('[data-ev]');if(!b)return;lev=b.dataset.ev;renderLog()};
+$('lscale').onclick=ev=>{const b=ev.target.closest('[data-v]');if(!b)return;lval=+b.dataset.v;$('lscale').querySelectorAll('[data-v]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.v===lval))};
+$('f-log').onsubmit=ev=>{ev.preventDefault();const lg=curLog();if(!lg)return;const note=$('lnote').value.trim();
+  if(lev==='pain'&&lval==null){$('lscale').querySelector('button').focus();toast('Pick a pain score from 0 to 10');return}
+  if(lev!=='pain'&&!note){$('lnote').focus();return}
+  const e=addEntry({type:'track',ev:lev,t:fromInput($('ltime').value),trackerId:lg.id,name:lg.name,v:lev==='pain'?lval:null,note});
+  lval=null;$('lnote').value='';clearDirty('ltime');renderLog();if(e)toast(`Saved to ${lg.name}`,()=>delEntry2(e.id))};
+$('lhist').onclick=ev=>{const b=ev.target.closest('[data-del]');if(b)delEntry(b.dataset.del)};
+$('lmore').onclick=()=>{lDays+=14;renderLog()};
+$('lcopy').onclick=async()=>{const lg=curLog();if(!lg)return;const list=sorted().filter(e=>e.type==='track'&&e.trackerId===lg.id).reverse();let out=`${lg.name} log\n`,day='';
+  for(const e of list){const d=fDay(e.t);if(d!==day){out+=`\n${d}\n`;day=d}out+=`  ${fT(e.t)}  ${trkText(e)}${e.ev==='note'?': '+e.note:e.note?' – '+e.note:''}\n`}
+  try{await navigator.clipboard.writeText(out);toast('Copied')}catch(e){toast('Couldn’t copy here')}};
+
+$('hist').onclick=ev=>{const b=ev.target.closest('[data-del]');if(b)delEntry(b.dataset.del)};
+$('more').onclick=()=>{showDays+=7;renderHist()};
+$('copy').onclick=async()=>{
+  const list=sorted().filter(e=>e.type!=='track'&&e.t>=Date.now()-14*DAY).reverse();let out='Sick log, last 14 days\n',day='';
+  for(const e of list){const d=fDay(e.t);if(d!==day){out+=`\n${d}\n`;day=d}
+    out+=`  ${fT(e.t)}  `+(e.type==='temp'?`${(+e.v).toFixed(1)} °C (${e.method||''})`:e.type==='track'?`${e.name}: ${trkVal(e)}${e.note?' – '+e.note:''}`:e.type==='dose'?`Took ${e.name}${e.dose?' '+e.dose:''}`:`${(e.syms||[]).join(', ')}${e.sev!=null?' – '+SEV[e.sev]:''}${e.note?' – '+e.note:''}`)+'\n'}
+  try{await navigator.clipboard.writeText(out);toast('Summary copied')}catch(e){toast('Couldn’t copy here')}};
+
+const WEB=/\.github\.io$/.test(location.hostname);
+if(WEB){
+  $('backup').classList.remove('hide');
+  for(const [rel,href] of [['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']]){const l=document.createElement('link');l.rel=rel;l.href=href;document.head.appendChild(l)}
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  $('bkexp').onclick=()=>{const blob=new Blob([JSON.stringify({app:'sick-log',v:1,exported:Date.now(),meds,trackers,entries},null,1)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);const d=new Date();a.download=`sick-log-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Backup saved to your downloads')};
+  $('bkimp').onchange=async()=>{const f=$('bkimp').files[0];if(!f)return;
+    try{const j=JSON.parse(await f.text());if(j.app!=='sick-log')throw 0;
+      const ids=new Set(entries.map(e=>e.id));for(const e of j.entries||[])if(e&&e.id&&!ids.has(e.id))entries.push(e);
+      const mi=new Set(meds.map(m=>m.id));for(const m of j.meds||[])if(m&&!mi.has(m.id))meds.push(m);
+      const ti=new Set(trackers.map(t=>t.id));for(const t of j.trackers||[])if(t&&!ti.has(t.id))trackers.push(t);
+      local.save();renderAll();toast('Backup imported')}catch(e){toast('That file isn’t a Sick log backup')}
+    $('bkimp').value=''};
+}
+resetTimes();
+setInterval(()=>{renderMeds();resetTimes()},15000);
+setInterval(()=>{if(meds.length&&!document.hidden)renderMeds()},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderAll()});
+renderAll();
+init();
+}
+</script>
+</body>
+</html>
