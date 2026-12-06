@@ -89,6 +89,8 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
 .addmed{background:transparent;color:var(--bandInk);border:1px dashed rgba(255,255,255,.35);border-radius:16px;min-height:48px}
 .dock{display:none}
+.logclose{display:none}.scrim{display:none}
+.cpy{display:flex;align-items:center;gap:8px;flex-basis:100%;color:var(--bandInk);font-size:15px;margin:0}.newlog .cpy input{flex:none;width:20px;height:20px;min-height:0;padding:0}
 .acct{background:rgba(255,255,255,.1);color:var(--bandInk);border:1px solid rgba(255,255,255,.25);border-radius:999px;min-height:36px;padding:0 14px;font-size:14px;cursor:default}
 .acct.on{cursor:pointer}.acct .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bandMute);margin-right:7px;vertical-align:1px}.acct.synced .d{background:#6fe3ae}
 .acctpanel{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px 14px;margin:-6px 0 14px}.acctpanel p{margin:0 0 8px;color:var(--bandMute);font-size:14px}
@@ -125,6 +127,13 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
  .dock{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:8;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.12)}
  .dock button{flex:1;min-height:52px;font-weight:700;font-size:15px;padding:0 4px;border-radius:12px;background:var(--bg)}
  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+ #logcard{display:none}
+ body.logopen #logcard{display:block;position:fixed;left:0;right:0;bottom:0;z-index:21;max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;border:0;padding:16px max(4vw,16px) calc(20px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.3)}
+ body.logopen .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20}
+ body.logopen{overflow:hidden}
+ #logcard .seg{display:none}
+ .loghead{display:flex;justify-content:space-between;align-items:center;gap:10px}.loghead h2{margin:0}
+ .logclose{display:inline-flex;align-items:center}
 }
 @media(prefers-reduced-motion:no-preference){.ring circle{transition:stroke-dashoffset .6s ease}}
 </style>
@@ -134,15 +143,15 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
   <div class="top"><h1 id="vtitle">Sick log</h1><button type="button" class="acct" id="acct" aria-expanded="false"><span class="d"></span><span id="status">Loading…</span></button></div>
   <div class="acctpanel hide" id="sync"><p id="syncmsg"></p><div class="actions"><button type="button" class="pri" id="signin">Sign in with Google</button><button type="button" class="hide" id="signout">Sign out</button></div></div>
   <nav class="views" id="views" aria-label="Your logs"></nav>
-  <form class="newlog hide" id="f-new"><input id="nname" placeholder="Name, e.g. Ankle" maxlength="40" aria-label="Log name"><button type="submit" class="pri" id="nok">Create log</button><button type="button" class="ghost" id="ncancel">Cancel</button></form>
+  <form class="newlog hide" id="f-new"><input id="nname" placeholder="Name, e.g. Ankle" maxlength="40" aria-label="Log name"><button type="submit" class="pri" id="nok">Create log</button><button type="button" class="ghost" id="ncancel">Cancel</button><label class="cpy hide" id="ncopyw"><input type="checkbox" id="ncopy" checked> <span id="ncopyl">Copy medicines</span></label></form>
   <div class="meds" id="meds"></div>
   <div class="stats hide" id="lhead"></div>
 </div></header>
 <main class="wrap">
 <div id="v-sick">
   <div class="grid two">
-    <section class="card" aria-labelledby="logh">
-      <h2 id="logh">Log something</h2>
+    <section class="card" id="logcard" aria-labelledby="logh">
+      <div class="loghead"><h2 id="logh">Log something</h2><button type="button" class="logclose" id="logclose">Close</button></div>
       <div class="seg" role="group" aria-label="What to log">
         <button type="button" data-tab="temp" aria-pressed="true">Fever</button>
         <button type="button" data-tab="sym" aria-pressed="false">Symptoms</button>
@@ -246,6 +255,7 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
   <form id="f-edit"><div id="efields"></div><label for="etime">Time</label><input id="etime" type="datetime-local">
   <div class="actions"><button class="pri" type="submit">Save changes</button><button type="button" class="danger" id="edel">Delete entry</button></div></form>
 </div></div>
+<div class="scrim" id="scrim"></div>
 <nav class="dock" id="dock" aria-label="Quick add"></nav>
 <div class="toast hide" id="toast" role="status"><span id="tmsg"></span><button type="button" id="tundo">Undo</button></div>
 <script>
@@ -266,13 +276,13 @@ const tempClass=v=>v>=39.5?['High fever','var(--red)']:v>=38?['Fever','var(--red
 const SYMS=['Headache','Sore throat','Cough','Runny nose','Blocked nose','Chills','Sweating','Muscle aches','Tired','Nausea','Vomiting','Diarrhoea','Dizzy','Short of breath','Earache','No appetite'];
 const SEV=['Mild','Moderate','Bad','Very bad'];
 
-let meds=[],trackers=[],entries=[],store=null,readOnly=false,showDays=7,editing=null;
+let sickName='Sickness',meds=[],trackers=[],entries=[],store=null,readOnly=false,showDays=7,editing=null;
 
 /* ---------- storage: private per-person db, else this browser ---------- */
 const LS='sicklog-v1';
 const local={
-  load(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');meds=j.meds||[];trackers=j.trackers||[];entries=j.entries||[]}catch(e){}},
-  save(){try{localStorage.setItem(LS,JSON.stringify({meds,trackers,entries}))}catch(e){}},
+  load(){try{const j=JSON.parse(localStorage.getItem(LS)||'{}');meds=j.meds||[];trackers=j.trackers||[];entries=j.entries||[];sickName=j.sickName||'Sickness'}catch(e){}},
+  save(){try{localStorage.setItem(LS,JSON.stringify({meds,trackers,entries,sickName}))}catch(e){}},
   async setMeds(){this.save()},async put(e){this.save()},async del(id){this.save()}
 };
 function cloud(db,id){
@@ -282,10 +292,10 @@ function cloud(db,id){
   const guard=p=>p.catch(e=>{if(e&&e.code==='invalid_argument'){readOnly=true;setStatus('This view can’t save changes.')}else if(e&&e.code==='quota_exceeded'){setStatus('Storage is full; delete old entries.')}else setStatus('Couldn’t save just now; try again.');throw e});
   const timer=setTimeout(()=>setStatus('Can’t reach your saved log yet; it may be out of date.'),10000);
   let gotM=false,gotE=false;const done=s=>{if(gotM&&gotE&&!s.metadata.fromCache){clearTimeout(timer);setStatus('Saved to your account')}};
-  medsRef.onSnapshot(s=>{{const d=JSON.parse(JSON.stringify((s.exists&&s.data())||{}));meds=d.list||[];trackers=d.trackers||[]}gotM=true;done(s);renderAll()},e=>{clearTimeout(timer);setStatus('Can’t load your medicines right now.')});
+  medsRef.onSnapshot(s=>{{const d=JSON.parse(JSON.stringify((s.exists&&s.data())||{}));meds=d.list||[];trackers=d.trackers||[];sickName=d.sickName||'Sickness'}gotM=true;done(s);renderAll()},e=>{clearTimeout(timer);setStatus('Can’t load your medicines right now.')});
   col.orderBy('t','desc').limit(1000).onSnapshot(s=>{entries=s.docs.map(d=>({...JSON.parse(JSON.stringify(d.data())),id:d.id}));gotE=true;done(s);renderAll()},e=>{clearTimeout(timer);setStatus('Can’t load your log right now.')});
   return{
-    setMeds(){const body=JSON.parse(JSON.stringify({list:meds,trackers}));chain=chain.then(()=>guard(medsRef.set(body))).catch(()=>{});return chain},
+    setMeds(){const body=JSON.parse(JSON.stringify({list:meds,trackers,sickName}));chain=chain.then(()=>guard(medsRef.set(body))).catch(()=>{});return chain},
     put(e){const {id,...body}=e;return guard(col.doc(id).set(body)).catch(()=>{})},
     del(id){return guard(col.doc(id).delete()).catch(()=>{})}
   };
@@ -406,9 +416,9 @@ function renderViews(){
   const lg=curLog();const sick=!lg;
   const items=[['tab:temp','Fever'],['tab:sym','Symptoms'],['tab:dose','Medicine'],['tab:note','Note']];
   const key=items.map(i=>i[0]).join();if($('dock').dataset.k!==key){$('dock').dataset.k=key;$('dock').innerHTML=items.map(([k,l])=>`<button type="button" data-dock="${k}">${l}</button>`).join('')}
-  $('views').innerHTML=`<button type="button" data-view="sick" aria-current="${sick}">Sickness</button>`+trackers.map(t=>`<button type="button" data-view="${esc(t.id)}" aria-current="${t.id===view}">${esc(t.name)}</button>`).join('')+`<button type="button" data-view="+">+ New log</button>`;
-  $('vtitle').textContent=sick?'Sick log':lg.name;document.title=sick?'Sick log':lg.name+' log';
-  $('v-sick').classList.remove('hide');$('meds').classList.remove('hide');$('v-log').classList.add('hide');$('lhead').classList.add('hide');$('logacts').classList.toggle('hide',sick);
+  $('views').innerHTML=`<button type="button" data-view="sick" aria-current="${sick}">${esc(sickName)}</button>`+trackers.map(t=>`<button type="button" data-view="${esc(t.id)}" aria-current="${t.id===view}">${esc(t.name)}</button>`).join('')+`<button type="button" data-view="+">+ New log</button>`;
+  const nm=sick?(sickName==='Sickness'?'Sick log':sickName):lg.name;$('vtitle').textContent=nm;document.title=nm;
+  $('v-sick').classList.remove('hide');$('meds').classList.remove('hide');$('v-log').classList.add('hide');$('lhead').classList.add('hide');$('logacts').classList.remove('hide');$('ldel').classList.toggle('hide',sick);
 }
 function renderLog(){
   const lg=curLog();if(!lg)return;
@@ -453,7 +463,7 @@ function renderAll(){pickMeth();pickTemp();renderViews();renderMeds();renderMedL
 let undoFn=null,toastT=0;
 function toast(msg,undo){$('tmsg').textContent=msg;undoFn=undo;$('tundo').classList.toggle('hide',!undo);$('toast').classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.add('hide'),6000)}
 $('tundo').onclick=()=>{$('toast').classList.add('hide');if(undoFn)undoFn();undoFn=null};
-function addEntry(e){if(!store)return;e.id=e.id||uid();if(e.logId==null&&e.type!=='track'&&curId()!=='sick')e.logId=curId();entries.push(e);store.put(e);renderAll();return e}
+function addEntry(e){if(!store)return;lastAdd=Date.now();e.id=e.id||uid();if(e.logId==null&&e.type!=='track'&&curId()!=='sick')e.logId=curId();entries.push(e);store.put(e);renderAll();return e}
 function delEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;entries=entries.filter(x=>x.id!==id);store.del(id);renderAll();toast('Entry deleted',()=>addEntry(e))}
 function logDose(m,t){const e=addEntry({type:'dose',t,medId:m.id,name:m.name,dose:m.dose||''});if(!e)return;const l=stockLeft(m);
   toast(`${m.name} logged at ${fT(t)}`+(l!=null&&l<=lowAt(m)?(l?` · only ${l} left`:' · that was the last one'):''),()=>delEntry2(e.id))}
@@ -501,7 +511,7 @@ $('f-dose').onsubmit=ev=>{ev.preventDefault();const m=meds.find(x=>x.id===$('dme
 $('meds').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
   if(b.dataset.addmed){openMeds(true);return}if(b.dataset.managemed){openMeds(false);return}
   const m=meds.find(x=>x.id===(b.dataset.take||b.dataset.other));if(!m)return;
-  if(b.dataset.other){showTab('dose');$('dmed').value=m.id;showTime('dtime');doseWarn();$('f-dose').scrollIntoView({behavior:'smooth',block:'center'});return}
+  if(b.dataset.other){openLog('dose');$('dmed').value=m.id;showTime('dtime');doseWarn();return}
   const s=medState(m);if(!s.ready&&b.dataset.confirm!=='1'){b.dataset.confirm='1';b.textContent='Too early. Tap again';setTimeout(()=>{if(b.isConnected){b.dataset.confirm='';b.textContent='Took anyway'}},4000);return}
   logDose(m,Date.now())};
 
@@ -519,8 +529,15 @@ $('mlist').onclick=ev=>{const b=ev.target.closest('button');if(!b)return;
   if(b.dataset.delmed){const i=meds.findIndex(x=>x.id===b.dataset.delmed);if(i<0)return;const[m]=meds.splice(i,1);store.setMeds();renderAll();toast(`${m.name} removed (its past doses stay in history)`,()=>{meds.splice(i,0,m);store.setMeds();renderAll()})}};
 
 $('dock').onclick=ev=>{const b=ev.target.closest('[data-dock]');if(!b)return;const[k,v]=b.dataset.dock.split(':');
-  if(k==='tab'){showTab(v);$('logh').closest('section').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(k==='tab'){openLog(v)}
   else{lev=v;renderLog();$('lh').closest('section').scrollIntoView({behavior:'smooth',block:'start'})}};
+const PHONE=()=>matchMedia('(max-width:600px)').matches;
+const TABN={temp:'Add temperature',sym:'Add symptoms',dose:'Add medicine taken',note:'Add a note'};
+let lastAdd=0;
+function openLog(t){showTab(t);if(PHONE()){$('logh').textContent=TABN[t]||'Log something';document.body.classList.add('logopen');$('logcard').scrollTop=0}else $('logcard').scrollIntoView({behavior:'smooth',block:'start'})}
+function closeLog(){document.body.classList.remove('logopen');$('logh').textContent='Log something'}
+$('logclose').onclick=closeLog;$('scrim').onclick=closeLog;
+for(const f of['f-temp','f-sym','f-dose','f-note'])$(f).addEventListener('submit',()=>{if(Date.now()-lastAdd<800)closeLog()});
 function openMeds(add){$('medsheet').classList.remove('hide');document.body.style.overflow='hidden';if(add){resetMedForm();setTimeout(()=>$('mname').focus(),50)}}
 function closeSheet(id){$(id).classList.add('hide');document.body.style.overflow=''}
 $('medclose').onclick=()=>{resetMedForm();closeSheet('medsheet')};
@@ -547,17 +564,19 @@ $('f-edit').onsubmit=ev=>{ev.preventDefault();const e=editing2;if(!e)return;cons
   else if(e.type==='note'){if(!v3.trim()){$('ev3').focus();return}n.note=v3.trim()}
   else if(e.type==='track'){if($('ev1')){const v=parseFloat(v1);if(isNaN(v)){$('ev1').focus();return}n.v=e.ev==='pain'?Math.max(0,Math.min(10,Math.round(v))):v}if(v3!=null)n.note=v3.trim()}
   entries=entries.map(x=>x.id===e.id?n:x);store.put({...n});closeSheet('editsheet');renderAll();toast('Entry updated',()=>{entries=entries.map(x=>x.id===e.id?e:x);store.put({...e});renderAll()})};
-document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){closeSheet('editsheet');closeSheet('medsheet')}});
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){closeLog();closeSheet('editsheet');closeSheet('medsheet')}});
 $('f-note').onsubmit=ev=>{ev.preventDefault();const note=$('nnote').value.trim();if(!note){$('nnote').focus();return}
   const e=addEntry({type:'note',t:fromInput($('ntime').value),note});$('nnote').value='';clearDirty('ntime');if(e)toast('Note saved',()=>delEntry2(e.id))};
 $('views').onclick=ev=>{const b=ev.target.closest('[data-view]');if(!b)return;const v=b.dataset.view;
-  if(v==='+'){newMode='new';$('nname').value='';$('nok').textContent='Create log';$('f-new').classList.remove('hide');$('nname').focus();return}
+  if(v==='+'){newMode='new';$('nname').value='';$('nok').textContent='Create log';const mm=myMeds();$('ncopyw').classList.toggle('hide',!mm.length);$('ncopyl').textContent=`Copy medicines from ${curLog()?curLog().name:sickName} (${mm.map(m=>m.name).join(', ')})`;$('f-new').classList.remove('hide');$('nname').focus();return}
   $('f-new').classList.add('hide');setView(v)};
 $('ncancel').onclick=()=>$('f-new').classList.add('hide');
 $('f-new').onsubmit=ev=>{ev.preventDefault();if(!store)return;const name=$('nname').value.trim();if(!name){$('nname').focus();return}
-  if(newMode==='rename'){const lg=curLog();if(lg){lg.name=name;store.setMeds()}$('f-new').classList.add('hide');renderAll();return}
-  const t={id:uid(),name,kind:'log'};trackers.push(t);store.setMeds();$('f-new').classList.add('hide');setView(t.id);toast(`${name} log created`)};
-$('lrename').onclick=()=>{const lg=curLog();if(!lg)return;newMode='rename';$('nname').value=lg.name;$('nok').textContent='Rename';$('f-new').classList.remove('hide');window.scrollTo(0,0);$('nname').focus()};
+  if(newMode==='rename'){const lg=curLog();if(lg)lg.name=name;else sickName=name;store.setMeds();$('f-new').classList.add('hide');renderAll();return}
+  const t={id:uid(),name,kind:'log'};trackers.push(t);
+  if(!$('ncopyw').classList.contains('hide')&&$('ncopy').checked)for(const m of myMeds())meds.push({id:uid(),logId:t.id,name:m.name,dose:m.dose||'',minHours:m.minHours,maxPerDay:m.maxPerDay??null,lowAt:m.lowAt??null,stockBase:null,stockSince:null});
+  store.setMeds();$('f-new').classList.add('hide');setView(t.id);toast(`${name} log created`)};
+$('lrename').onclick=()=>{const lg=curLog();newMode='rename';$('ncopyw').classList.add('hide');$('nname').value=lg?lg.name:sickName;$('nok').textContent='Rename';$('f-new').classList.remove('hide');window.scrollTo(0,0);$('nname').focus()};
 $('ldel').onclick=()=>{const i=trackers.findIndex(t=>t.id===view);if(i<0)return;const[t]=trackers.splice(i,1);store.setMeds();setView('sick');
   toast(`${t.name} log deleted`,()=>{trackers.splice(i,0,t);store.setMeds();setView(t.id)})};
 $('lseg').onclick=ev=>{const b=ev.target.closest('[data-ev]');if(!b)return;lev=b.dataset.ev;renderLog()};
@@ -620,7 +639,7 @@ async function signedIn(u){
       const d=ss.exists()?ss.data():{};const cm=d.list||[],ct=d.trackers||[];
       const mm=[...cm,...meds.filter(m=>!cm.some(x=>x.id===m.id))],tt=[...ct,...trackers.filter(t=>!ct.some(x=>x.id===t.id))];
       const have=new Set(es.docs.map(x=>x.id));const add=entries.filter(e=>e.id&&!have.has(e.id));
-      await F.setDoc(setRef,clean({list:mm,trackers:tt}));
+      await F.setDoc(setRef,clean({list:mm,trackers:tt,sickName:d.sickName||sickName}));
       for(let i=0;i<add.length;i+=400){const b=F.writeBatch(fs);for(const e of add.slice(i,i+400)){const {id,...body}=e;b.set(F.doc(col,id),clean(body))}await b.commit()}
       try{localStorage.removeItem(LS)}catch(e){}
     }
@@ -629,11 +648,11 @@ async function signedIn(u){
   let chain=Promise.resolve();
   const fail=()=>toast('Couldn’t save to your account; it will retry when you’re online');
   store={
-    setMeds(){const body=clean({list:meds,trackers});chain=chain.then(()=>F.setDoc(setRef,body)).catch(fail);return chain},
+    setMeds(){const body=clean({list:meds,trackers,sickName});chain=chain.then(()=>F.setDoc(setRef,body)).catch(fail);return chain},
     put(e){const {id,...body}=e;F.setDoc(F.doc(col,id),clean(body)).catch(fail)},
     del(id){F.deleteDoc(F.doc(col,id)).catch(fail)}
   };
-  fbUnsubs.push(F.onSnapshot(setRef,s=>{const d=s.exists()?clean(s.data()):{};meds=d.list||[];trackers=d.trackers||[];renderAll()},()=>syncUI('err')));
+  fbUnsubs.push(F.onSnapshot(setRef,s=>{const d=s.exists()?clean(s.data()):{};meds=d.list||[];trackers=d.trackers||[];sickName=d.sickName||'Sickness';renderAll()},()=>syncUI('err')));
   fbUnsubs.push(F.onSnapshot(col,s=>{entries=s.docs.map(x=>({...clean(x.data()),id:x.id}));renderAll()},()=>syncUI('err')));
   syncUI('in',u.email||'your Google account');
 }
