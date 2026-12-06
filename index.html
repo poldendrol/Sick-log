@@ -177,7 +177,7 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
     </section>
   </div>
   <section class="card" style="margin-top:18px" aria-labelledby="chh">
-    <h2 id="chh">Temperature, last 3 days</h2>
+    <h2 id="chh">Temperature</h2>
     <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Temperature chart"></svg></div>
     <div class="legend"><span><span style="color:var(--red)">●</span> temperature</span><span>shaded: 38 °C and above</span><span><span style="color:var(--blue)">▲</span> medicine taken</span></div>
   </section>
@@ -204,7 +204,7 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
       </form>
     </section>
     <section class="card" aria-labelledby="lch">
-      <h2 id="lch">Last 14 days</h2>
+      <h2 id="lch">Pain over time</h2>
       <div class="fig" style="min-height:220px"><svg id="lchart" role="img" aria-label="Pain over the last 14 days"></svg></div>
       <div class="legend"><span><span style="color:var(--trk)">●</span> pain score</span><span><span style="color:var(--red)">◆</span> something happened</span><span><span style="color:var(--mute)">■</span> note</span></div>
     </section>
@@ -335,21 +335,28 @@ function histInto(list,boxId,moreId,days,emptyMsg){
   $(boxId).innerHTML=groups.map(g=>`<div class="day"><h3>${esc(fDay(g.t))}</h3>${g.items.map(e=>{const[h,c]=entryText(e);return`<div class="ent"><time>${fT(e.t)}</time><span class="dot" style="background:${c}"></span><div>${h}</div><button type="button" class="x" data-del="${esc(e.id)}" aria-label="Delete entry">×</button></div>`}).join('')}</div>`).join('')||'<p class="small">Nothing in the last days.</p>';
   $(moreId).classList.toggle('hide',!list.some(e=>e.t<from));
 }
+function winStart(times,maxDays){const now=Date.now();if(!times.length)return now-maxDays*DAY;const first=Math.min(...times);const span=Math.max(now-first,2*H);return Math.max(now-maxDays*DAY,first-span*0.06)}
+function ticks(t0,now,x,W,top,bottom,ty){const span=now-t0;const steps=[1,2,3,6,12,24,48,72,168];const max=Math.max(2,Math.floor(W/80));const st=steps.find(h=>span/(h*H)<=max)||168;
+  const d=new Date(t0);d.setMinutes(0,0,0);if(st>=24)d.setHours(24,0,0,0);else{d.setHours(Math.ceil((d.getHours()+(t0>d.getTime()?1:0))/st)*st)}
+  let s='',t=d.getTime(),guard=0;while(t<now&&guard++<60){const dt=new Date(t);const mid=dt.getHours()===0;
+    const lab=st>=24?dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'}):(mid?fDay(t):fT(t));
+    if(x(t)>x(t0)+4)s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${bottom}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(t)}" y="${ty}" text-anchor="middle" font-size="12" fill="var(--mute)" font-weight="${mid?700:400}">${esc(lab)}</text>`;
+    if(st>=24){dt.setDate(dt.getDate()+st/24);t=dt.getTime()}else t+=st*H}
+  return s}
 const svg=$('chart');
 function drawChart(){
   const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
-  const now=Date.now(),t0=now-3*DAY;const temps=entries.filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
+  const now=Date.now(),t0=winStart(entries.filter(e=>e.type==='temp'||e.type==='dose').map(e=>e.t),3);const temps=entries.filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
   const doses=entries.filter(e=>e.type==='dose'&&e.t>=t0);
   const vals=temps.map(e=>+e.v);const lo=Math.min(36,...vals)-.3,hi=Math.max(39.5,...vals)+.3;
   const L=W<520?30:40,R=10,T=10,B=40;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(Hh-T-B);
   let s=`<rect x="${L}" y="${y(hi)}" width="${W-L-R}" height="${y(38)-y(hi)}" fill="var(--redSoft)"/>`;
   for(let v=Math.ceil(lo);v<=hi;v++)s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}°</text>`;
-  const d0=new Date(t0);d0.setHours(24,0,0,0);
-  for(let t=d0.getTime();t<now;t+=DAY)s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${Hh-B}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(t)+4}" y="${Hh-6}" font-size="12" fill="var(--mute)">${esc(fDay(t+H))}</text>`;
+  s+=ticks(t0,now,x,W,T,Hh-B,Hh-6);
   for(const e of doses)s+=`<path d="M${x(e.t)-5},${Hh-B+14} l5,-9 l5,9z" fill="var(--blue)"><title>${esc(e.name)} ${fT(e.t)}</title></path>`;
   if(temps.length>1)s+=`<polyline fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round" points="${temps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
   for(const e of temps)s+=`<circle cx="${x(e.t)}" cy="${y(e.v)}" r="4.5" fill="var(--card)" stroke="var(--red)" stroke-width="2.5"><title>${esc((+e.v).toFixed(1))} °C at ${fT(e.t)}</title></circle>`;
-  if(!temps.length)s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">No temperatures in the last 3 days</text>`;
+  if(!temps.length)s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">No temperatures yet</text>`;
   svg.innerHTML=s;
 }
 const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
@@ -386,16 +393,15 @@ function renderLog(){
 const lsvg=$('lchart');
 function drawLog(list){
   const W=lsvg.clientWidth,Hh=lsvg.clientHeight;if(!W)return;list=list||sorted().filter(e=>e.type==='track'&&e.trackerId===view);
-  const now=Date.now(),t0=now-14*DAY,L=28,R=10,T=18,B=30;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(10-v)/10*(Hh-T-B);
+  const now=Date.now(),t0=winStart(list.map(e=>e.t),14),L=28,R=10,T=18,B=30;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(10-v)/10*(Hh-T-B);
   let s='';for(const v of[0,5,10])s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`;
-  const d0=new Date(t0);d0.setHours(24,0,0,0);const step=W<520?7:2;let k=0;
-  for(let t=d0.getTime();t<now;t+=DAY,k++)if(k%step===0)s+=`<text x="${x(t)}" y="${Hh-8}" font-size="12" fill="var(--mute)">${esc(new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'}))}</text>`;
+  s+=ticks(t0,now,x,W,T,Hh-B,Hh-8);
   const ps=list.filter(e=>e.ev==='pain'&&e.t>=t0).sort((a,b)=>a.t-b.t);
   if(ps.length>1)s+=`<polyline fill="none" stroke="var(--trk)" stroke-width="2.5" stroke-linejoin="round" points="${ps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
   for(const e of ps)s+=`<circle cx="${x(e.t)}" cy="${y(e.v)}" r="4.5" fill="var(--card)" stroke="var(--trk)" stroke-width="2.5"><title>Pain ${esc(e.v)}/10 ${esc(fDay(e.t))} ${fT(e.t)}</title></circle>`;
   for(const e of list.filter(e=>e.ev==='event'&&e.t>=t0))s+=`<path d="M${x(e.t)},${T-12} l6,6 l-6,6 l-6,-6z" fill="var(--red)"><title>${esc(e.note||'Something happened')} ${esc(fDay(e.t))} ${fT(e.t)}</title></path>`;
   for(const e of list.filter(e=>e.ev==='note'&&e.t>=t0))s+=`<rect x="${x(e.t)-4}" y="${Hh-B-8}" width="8" height="8" fill="var(--mute)"><title>${esc(e.note)} ${fT(e.t)}</title></rect>`;
-  if(!list.some(e=>e.t>=t0))s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">Nothing in the last 14 days</text>`;
+  if(!list.some(e=>e.t>=t0))s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">Nothing logged yet</text>`;
   lsvg.innerHTML=s;
 }
 const logRO=new ResizeObserver(()=>{if(curLog())drawLog()});logRO.observe(lsvg);
