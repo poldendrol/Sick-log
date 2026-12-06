@@ -218,6 +218,11 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
     <div class="actions" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
   </section>
 </div>
+  <section class="card hide" id="sync" style="margin-top:18px" aria-labelledby="syh">
+    <h2 id="syh">Sync</h2>
+    <p class="small" id="syncmsg" style="margin-top:-4px"></p>
+    <div class="actions"><button type="button" class="pri" id="signin">Sign in with Google</button><button type="button" class="hide" id="signout">Sign out</button></div>
+  </section>
   <footer>Times are 24-hour, in your device's time zone. The 24-hour maximum counts doses in the last 24 hours, not since midnight. This log helps you keep track; it does not replace advice from a doctor or pharmacist. Call 112 in an emergency, or your GP or the after-hours doctor line 1733 in Belgium.</footer>
 </main>
 <nav class="dock" id="dock" aria-label="Quick add"></nav>
@@ -266,6 +271,7 @@ function cloud(db,id){
 }
 function setStatus(t){$('status').textContent=t}
 async function init(){
+  if(WEB){store=local;local.load();setStatus('Saved on this device');renderAll();if(FB)startSync();return}
   let db=null,user=null;
   try{if(window.claude&&claude.use)[db,user]=await Promise.all([claude.use('db'),claude.use('user')])}catch(e){}
   let id=null,owner=false;try{id=user?await user.id():null;owner=user?!!(await user.isOwner()):false}catch(e){}
@@ -517,6 +523,64 @@ if(WEB){
   for(const [rel,href] of [['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']]){const l=document.createElement('link');l.rel=rel;l.href=href;document.head.appendChild(l)}
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
+/* ---------- phone/PC sync (GitHub version): Firebase Google sign-in + Firestore ---------- */
+const FB={apiKey:"AIzaSyCh_pmbBu3hYY9onEOvtz6lLofN54Be0Nk",authDomain:"sick-log.firebaseapp.com",projectId:"sick-log",storageBucket:"sick-log.firebasestorage.app",messagingSenderId:"18430507738",appId:"1:18430507738:web:0eaaa07539db8e948ec3e3"}; // FIREBASE_CONFIG
+const FBV='13.3.0';
+let fb=null,fbUnsubs=[];
+function syncUI(state,email){
+  const card=$('sync');if(!card)return;card.classList.remove('hide');
+  $('syncmsg').textContent=state==='in'?`Signed in as ${email}. Your log syncs between all devices where you sign in.`:state==='busy'?'Connecting…':state==='err'?'Couldn’t connect. Check your internet and try again.':'Sign in with Google to see the same log on your phone and your PC. Without signing in, it stays on this device only.';
+  $('signin').classList.toggle('hide',state==='in'||state==='busy');$('signout').classList.toggle('hide',state!=='in');
+  if(state==='in')setStatus('Synced');else if(state!=='busy')setStatus('On this device · sign in to sync');
+}
+async function startSync(){
+  syncUI('busy');
+  try{
+    const base=`https://www.gstatic.com/firebasejs/${FBV}/`;
+    const [A,Au,F]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
+    const app=A.initializeApp(FB);const auth=Au.getAuth(app);
+    let fs;try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fs=F.getFirestore(app)}
+    fb={Au,F,auth,fs};
+    Au.getRedirectResult(auth).catch(()=>{});
+    Au.onAuthStateChanged(auth,u=>{u?signedIn(u):signedOut()});
+  }catch(e){syncUI('err')}
+}
+function clean(o){return JSON.parse(JSON.stringify(o))}
+async function signedIn(u){
+  const {F,fs}=fb;const uid=u.uid;
+  const setRef=F.doc(fs,'users',uid,'meta','settings'),col=F.collection(fs,'users',uid,'entries');
+  syncUI('busy');
+  try{ // move anything saved on this device into the account, once
+    local.load();
+    if(meds.length||trackers.length||entries.length){
+      const [ss,es]=await Promise.all([F.getDoc(setRef),F.getDocs(col)]);
+      const d=ss.exists()?ss.data():{};const cm=d.list||[],ct=d.trackers||[];
+      const mm=[...cm,...meds.filter(m=>!cm.some(x=>x.id===m.id))],tt=[...ct,...trackers.filter(t=>!ct.some(x=>x.id===t.id))];
+      const have=new Set(es.docs.map(x=>x.id));const add=entries.filter(e=>e.id&&!have.has(e.id));
+      await F.setDoc(setRef,clean({list:mm,trackers:tt}));
+      for(let i=0;i<add.length;i+=400){const b=F.writeBatch(fs);for(const e of add.slice(i,i+400)){const {id,...body}=e;b.set(F.doc(col,id),clean(body))}await b.commit()}
+      try{localStorage.removeItem(LS)}catch(e){}
+    }
+  }catch(e){syncUI('err');return}
+  fbUnsubs.forEach(f=>f());fbUnsubs=[];
+  let chain=Promise.resolve();
+  const fail=()=>toast('Couldn’t save to your account; it will retry when you’re online');
+  store={
+    setMeds(){const body=clean({list:meds,trackers});chain=chain.then(()=>F.setDoc(setRef,body)).catch(fail);return chain},
+    put(e){const {id,...body}=e;F.setDoc(F.doc(col,id),clean(body)).catch(fail)},
+    del(id){F.deleteDoc(F.doc(col,id)).catch(fail)}
+  };
+  fbUnsubs.push(F.onSnapshot(setRef,s=>{const d=s.exists()?clean(s.data()):{};meds=d.list||[];trackers=d.trackers||[];renderAll()},()=>syncUI('err')));
+  fbUnsubs.push(F.onSnapshot(col,s=>{entries=s.docs.map(x=>({...clean(x.data()),id:x.id}));renderAll()},()=>syncUI('err')));
+  syncUI('in',u.email||'your Google account');
+}
+function signedOut(){
+  fbUnsubs.forEach(f=>f());fbUnsubs=[];
+  store=local;meds=[];trackers=[];entries=[];local.load();renderAll();syncUI('out');
+}
+if($('signin'))$('signin').onclick=async()=>{if(!fb)return startSync();const {Au,auth}=fb;const p=new Au.GoogleAuthProvider();
+  try{await Au.signInWithPopup(auth,p)}catch(e){if(e&&/popup-blocked|operation-not-supported/.test(e.code||''))Au.signInWithRedirect(auth,p);else if(!/popup-closed|cancelled/.test(e&&e.code||''))toast('Sign-in didn’t work. Try again.')}};
+if($('signout'))$('signout').onclick=()=>{if(fb)fb.Au.signOut(fb.auth)};
 resetTimes();
 setInterval(()=>{renderMeds();resetTimes()},15000);
 setInterval(()=>{if(meds.length&&!document.hidden)renderMeds()},1000);
