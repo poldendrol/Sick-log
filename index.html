@@ -104,7 +104,7 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
 .logclose{display:none}.scrim{display:none}
 .cpy{display:flex;align-items:center;gap:8px;flex-basis:100%;color:var(--bandInk);font-size:15px;margin:0}.newlog .cpy input{flex:none;width:20px;height:20px;min-height:0;padding:0}
 .acct{background:rgba(255,255,255,.1);color:var(--bandInk);border:1px solid rgba(255,255,255,.25);border-radius:999px;min-height:36px;padding:0 14px;font-size:14px;cursor:default}
-.acct.on{cursor:pointer}.acct .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bandMute);margin-right:7px;vertical-align:1px}.acct.synced .d{background:#6fe3ae}
+.acct.on{cursor:pointer}.tbtns{display:flex;gap:8px;flex:none}#instbtn{background:var(--bandInk);color:var(--band);font-weight:700;border-color:var(--bandInk)}.acct .d{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bandMute);margin-right:7px;vertical-align:1px}.acct.synced .d{background:#6fe3ae}
 .acctpanel{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px 14px;margin:-6px 0 14px}.acctpanel p{margin:0 0 8px;color:var(--bandMute);font-size:14px}
 .acctpanel .actions{margin-top:4px}.acctpanel .pri{background:var(--bandInk);color:var(--band);border-color:var(--bandInk)}.acctpanel button:not(.pri){background:transparent;color:var(--bandInk);border-color:rgba(255,255,255,.35)}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
@@ -152,7 +152,8 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
 </head>
 <body>
 <header class="band"><div class="wrap">
-  <div class="top"><h1 id="vtitle">Sick log</h1><button type="button" class="acct" id="acct" aria-expanded="false"><span class="d"></span><span id="status">Loading…</span></button></div>
+  <div class="top"><h1 id="vtitle">Sick log</h1><div class="tbtns"><button type="button" class="acct on hide" id="instbtn">Install app</button><button type="button" class="acct" id="acct" aria-expanded="false"><span class="d"></span><span id="status">Loading…</span></button></div></div>
+  <div class="acctpanel hide" id="instpanel"><p id="instmsg"></p><div class="actions"><button type="button" id="instclose">OK</button></div></div>
   <div class="acctpanel hide" id="sync"><p id="syncmsg"></p><div class="actions"><button type="button" class="pri" id="signin">Sign in with Google</button><button type="button" class="hide" id="signout">Sign out</button></div></div>
   <nav class="views" id="views" aria-label="Your logs"></nav>
   <form class="newlog hide" id="f-new"><input id="nname" placeholder="Name, e.g. Ankle" maxlength="40" aria-label="Log name"><button type="submit" class="pri" id="nok">Create log</button><button type="button" class="ghost" id="ncancel">Cancel</button><label class="cpy hide" id="ncopyw"><input type="checkbox" id="ncopy" checked> <span id="ncopyl">Copy medicines</span></label></form>
@@ -678,6 +679,19 @@ const WEB=/\.github\.io$/.test(location.hostname);
 if(WEB){
   for(const [rel,href] of [['manifest','manifest.webmanifest'],['apple-touch-icon','icon-192.png'],['icon','icon-192.png']]){const l=document.createElement('link');l.rel=rel;l.href=href;document.head.appendChild(l)}
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let deferred=null;
+  const showInst=()=>{if(!standalone)$('instbtn').classList.remove('hide')};
+  const hideInst=()=>{$('instbtn').classList.add('hide');$('instpanel').classList.add('hide')};
+  window.addEventListener('beforeinstallprompt',ev=>{ev.preventDefault();deferred=ev;showInst()});
+  window.addEventListener('appinstalled',()=>{deferred=null;hideInst();toast('Installed. You’ll find Sick log on your home screen')});
+  if(!standalone&&(ios||/mobile|android/i.test(navigator.userAgent)))setTimeout(()=>{if(!deferred)showInst()},ios?0:4000);
+  $('instbtn').onclick=async()=>{
+    if(deferred){deferred.prompt();try{const c=await deferred.userChoice;if(c.outcome==='accepted')hideInst()}catch(e){}deferred=null;return}
+    $('instmsg').textContent=ios?'On iPhone: tap the Share button (the square with an arrow) at the bottom of Safari, then choose “Add to Home Screen”.':'Open your browser menu (⋮ at the top right) and choose “Install app” or “Add to home screen”.';
+    $('instpanel').classList.toggle('hide')};
+  $('instclose').onclick=()=>$('instpanel').classList.add('hide');
 }
 /* ---------- phone/PC sync (GitHub version): Firebase Google sign-in + Firestore ---------- */
 const FB={apiKey:"AIzaSyCh_pmbBu3hYY9onEOvtz6lLofN54Be0Nk",authDomain:"sick-log.firebaseapp.com",projectId:"sick-log",storageBucket:"sick-log.firebasestorage.app",messagingSenderId:"18430507738",appId:"1:18430507738:web:0eaaa07539db8e948ec3e3"}; // FIREBASE_CONFIG
