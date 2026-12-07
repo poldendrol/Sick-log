@@ -89,6 +89,12 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
 .addmed{background:transparent;color:var(--bandInk);border:1px dashed rgba(255,255,255,.35);border-radius:16px;min-height:48px}
 .dock{display:none}
+.chhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}.chhead h2{margin:0}
+.seg.mini{margin:0;padding:3px}.seg.mini button{min-height:36px;font-size:14px;padding:0 10px;white-space:nowrap}
+.cstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}.cstats:empty{display:none}
+.cstats div{background:var(--bg);border-radius:12px;padding:8px 10px}.cstats small{display:block;font-size:13px;color:var(--mute)}.cstats b{display:block;font-size:19px;line-height:1.2;white-space:nowrap}.cstats span{font-size:12px;color:var(--mute)}
+.ctip{position:absolute;z-index:2;background:var(--ink);color:var(--bg);border-radius:10px;padding:6px 10px;font-size:14px;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.2)}.ctip b,.ctip span{display:block}.ctip span{font-size:12px;opacity:.8}
+#fig{min-height:280px;cursor:pointer}
 .logclose{display:none}.scrim{display:none}
 .cpy{display:flex;align-items:center;gap:8px;flex-basis:100%;color:var(--bandInk);font-size:15px;margin:0}.newlog .cpy input{flex:none;width:20px;height:20px;min-height:0;padding:0}
 .acct{background:rgba(255,255,255,.1);color:var(--bandInk);border:1px solid rgba(255,255,255,.25);border-radius:999px;min-height:36px;padding:0 14px;font-size:14px;cursor:default}
@@ -190,9 +196,10 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
       </form>
     </section>
     <section class="card" aria-labelledby="chh">
-    <h2 id="chh">Temperature</h2>
-    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Temperature chart"></svg></div>
-    <div class="legend"><span><span style="color:var(--red)">●</span> temperature</span><span>shaded: 38 °C and above</span><span><span style="color:var(--blue)">▲</span> medicine taken</span></div>
+    <div class="chhead"><h2 id="chh">Temperature</h2><div class="seg mini" id="crange" role="group" aria-label="Time range"><button type="button" data-r="1">24 h</button><button type="button" data-r="3" aria-pressed="true">3 d</button><button type="button" data-r="7">7 d</button></div></div>
+    <div class="cstats" id="cstats"></div>
+    <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Temperature chart"></svg><div class="ctip hide" id="ctip"></div></div>
+    <div class="legend" id="clegend"></div>
     </section>
   </div>
   <section class="card" style="margin-top:18px" aria-labelledby="hh">
@@ -392,21 +399,49 @@ function ticks(t0,now,x,W,top,bottom,ty){const span=now-t0;const steps=[1,2,3,6,
     if(st>=24){dt.setDate(dt.getDate()+st/24);t=dt.getTime()}else t+=st*H}
   return s}
 const svg=$('chart');
+let cRange=3,cPts=[];
+const MEDC=['#2d64c8','#8a4fd6','#0f8f8a','#d0681a','#c2417e'];
+function medColor(id){const i=meds.findIndex(m=>m.id===id);return MEDC[(i<0?0:i)%MEDC.length]}
 function drawChart(){
-  const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;
-  const now=Date.now(),t0=winStart(mine().filter(e=>e.type==='temp'||e.type==='dose').map(e=>e.t),3);const temps=mine().filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t);
-  const doses=mine().filter(e=>e.type==='dose'&&e.t>=t0);
-  const vals=temps.map(e=>+e.v);const lo=Math.min(36,...vals)-.3,hi=Math.max(39.5,...vals)+.3;
-  const L=W<520?30:40,R=10,T=10,B=40;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(Hh-T-B);
-  let s=`<rect x="${L}" y="${y(hi)}" width="${W-L-R}" height="${y(38)-y(hi)}" fill="var(--redSoft)"/>`;
-  for(let v=Math.ceil(lo);v<=hi;v++)s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}°</text>`;
+  const W=svg.clientWidth,Hh=svg.clientHeight;if(!W)return;$('ctip').classList.add('hide');
+  const now=Date.now(),all=mine();const t0=winStart(all.filter(e=>e.type==='temp'||e.type==='dose').map(e=>e.t),cRange);
+  const temps=all.filter(e=>e.type==='temp'&&e.t>=t0).sort((a,b)=>a.t-b.t),doses=all.filter(e=>e.type==='dose'&&e.t>=t0).sort((a,b)=>a.t-b.t);
+  document.querySelectorAll('#crange button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.r===cRange));
+  // stats
+  const last=temps[temps.length-1],max=temps.reduce((a,e)=>!a||e.v>a.v?e:a,null);
+  const st=(l,v,sub,c)=>`<div><small>${l}</small><b style="color:${c||'inherit'}">${v}</b><span>${sub}</span></div>`;
+  $('cstats').innerHTML=last?st('Latest',`${(+last.v).toFixed(1)} °C`,`${esc(tempClass(last.v)[0])} · ${esc(fWhen(last.t))}`,tempClass(last.v)[1])+st('Highest',`${(+max.v).toFixed(1)} °C`,esc(fWhen(max.t)),tempClass(max.v)[1])+st('Readings',String(temps.length),cRange===1?'last 24 h':`last ${cRange} days`):'';
+  const vals=temps.map(e=>+e.v);const lo=Math.floor((Math.min(36.5,...vals)-.2)*2)/2,hi=Math.ceil((Math.max(39,...vals)+.3)*2)/2;
+  const L=34,R=12,T=22,B=44;const x=t=>L+(t-t0)/(now-t0)*(W-L-R),y=v=>T+(hi-v)/(hi-lo)*(Hh-T-B);
+  let s=`<rect x="${L}" y="${y(hi)}" width="${W-L-R}" height="${y(38)-y(hi)}" fill="var(--redSoft)"/>`+
+    `<rect x="${L}" y="${y(38)}" width="${W-L-R}" height="${y(37.5)-y(38)}" fill="var(--wait)" opacity=".12"/>`;
+  for(let v=lo;v<=hi+1e-9;v+=.5){const whole=Math.abs(v-Math.round(v))<1e-9;
+    s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${whole?'':'stroke-dasharray="2 4"'}/>`;
+    if(whole)s+=`<text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}°</text>`}
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(38)}" y2="${y(38)}" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${L+4}" y="${y(38)+14}" font-size="12" font-weight="700" fill="var(--red)" paint-order="stroke" stroke="var(--card)" stroke-width="3">fever 38°</text>`;
   s+=ticks(t0,now,x,W,T,Hh-B,Hh-6);
-  for(const e of doses)s+=`<path d="M${x(e.t)-5},${Hh-B+14} l5,-9 l5,9z" fill="var(--blue)"><title>${esc(e.name)} ${fT(e.t)}</title></path>`;
-  if(temps.length>1)s+=`<polyline fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round" points="${temps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
-  for(const e of temps)s+=`<circle cx="${x(e.t)}" cy="${y(e.v)}" r="4.5" fill="var(--card)" stroke="var(--red)" stroke-width="2.5"><title>${esc((+e.v).toFixed(1))} °C at ${fT(e.t)}</title></circle>`;
-  if(!temps.length)s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">No temperatures yet</text>`;
+  cPts=[];
+  // doses: thin line + pill at the bottom
+  for(const e of doses){const c=medColor(e.medId),X=x(e.t);const ab=(e.name||'?').slice(0,2);
+    s+=`<line x1="${X}" x2="${X}" y1="${T}" y2="${Hh-B}" stroke="${c}" stroke-width="1.5" opacity=".45"/><rect x="${X-12}" y="${Hh-B+4}" width="24" height="17" rx="8.5" fill="${c}"/><text x="${X}" y="${Hh-B+16.5}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">${esc(ab)}</text>`;
+    cPts.push({x:X,y:Hh-B+12,txt:`${e.name}${e.dose?' '+e.dose:''}`,sub:`taken ${fWhen(e.t)}`})}
+  if(temps.length>1)s+=`<polyline fill="none" stroke="var(--ink)" stroke-opacity=".55" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${temps.map(e=>x(e.t)+','+y(e.v)).join(' ')}"/>`;
+  const gap=temps.length>1?Math.min(...temps.slice(1).map((e,i)=>x(e.t)-x(temps[i].t))):99;const labelAll=gap>=34;
+  temps.forEach((e,i)=>{const X=x(e.t),Y=y(e.v),c=tempClass(e.v)[1];
+    s+=`<circle cx="${X}" cy="${Y}" r="6" fill="var(--card)" stroke="${c}" stroke-width="3"/>`;
+    if(labelAll||e===last||e===max){const up=Y-10>T+2;s+=`<text x="${Math.min(W-R-14,Math.max(L+14,X))}" y="${up?Y-11:Y+20}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--card)" stroke-width="4">${(+e.v).toFixed(1)}</text>`}
+    cPts.push({x:X,y:Y,txt:`${(+e.v).toFixed(1)} °C · ${tempClass(e.v)[0]}`,sub:`${e.method?e.method+' · ':''}${fWhen(e.t)}`})});
+  if(!temps.length&&!doses.length)s+=`<text x="${(L+W)/2}" y="${(T+Hh-B)/2}" text-anchor="middle" font-size="15" fill="var(--mute)">No temperatures yet</text>`;
   svg.innerHTML=s;
+  const ms=[...new Map(doses.map(d=>[d.medId,d.name])).entries()];
+  $('clegend').innerHTML=`<span><span style="color:var(--ok)">●</span> normal</span><span><span style="color:var(--wait)">●</span> raised</span><span><span style="color:var(--red)">●</span> fever</span>`+ms.map(([id,n])=>`<span><span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:${medColor(id)};vertical-align:-1px"></span> ${esc(n)}</span>`).join('')+`<span>Tap a point for details</span>`;
 }
+svg.addEventListener('click',ev=>{const r=svg.getBoundingClientRect(),px=ev.clientX-r.left,py=ev.clientY-r.top;let best=null,bd=1e9;
+  for(const p of cPts){const d=Math.hypot(p.x-px,(p.y-py)*.5);if(d<bd){bd=d;best=p}}
+  const tip=$('ctip');if(!best||bd>40){tip.classList.add('hide');return}
+  tip.innerHTML=`<b>${esc(best.txt)}</b><span>${esc(best.sub)}</span>`;tip.classList.remove('hide');
+  const w=tip.offsetWidth;tip.style.left=Math.max(4,Math.min(r.width-w-4,best.x-w/2))+'px';tip.style.top=Math.max(0,best.y-tip.offsetHeight-12)+'px'});
+$('crange').onclick=ev=>{const b=ev.target.closest('[data-r]');if(!b)return;cRange=+b.dataset.r;drawChart()};
 const chartRO=new ResizeObserver(drawChart);chartRO.observe(svg);
 let view='sick',lev='pain',lval=null,lDays=14,newMode=null;
 try{view=localStorage.getItem('sicklog-view')||'sick'}catch(e){}
