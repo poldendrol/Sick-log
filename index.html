@@ -76,6 +76,12 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
 .fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--mute);margin-top:8px}
+.hfilt{margin:12px 0 0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px}.hfilt .chip{flex:none}.hfilt .chip{min-height:38px;font-size:15px}.hhint{margin:8px 0 0}
+.dayh{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-bottom:2px solid var(--line);padding-bottom:4px;margin-bottom:2px}.dayh h3{margin:0!important}.dayh span{font-size:14px;color:var(--mute);font-weight:700;white-space:nowrap}
+.hrow{display:grid;grid-template-columns:52px 32px minmax(0,1fr) 16px;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:10px 2px;min-height:56px;color:inherit;font:inherit}
+.hrow:hover{background:var(--line)}.hrow time{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,currentColor 14%,transparent)}
+.hmain b{display:block;font-weight:700;overflow-wrap:anywhere;white-space:pre-wrap}.hmain small{display:block;color:var(--mute);font-size:14px;overflow-wrap:anywhere}.hchev{color:var(--mute);font-size:22px}
 .day{margin-top:18px}.day h3{font-size:15px;color:var(--mute);font-weight:700;margin-bottom:6px}
 .ent{display:grid;grid-template-columns:62px 12px minmax(0,1fr) 44px;gap:10px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
 .ent time{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -204,6 +210,8 @@ footer{font-size:14px;color:var(--mute);margin-top:28px;max-width:70ch}
   </div>
   <section class="card" style="margin-top:18px" aria-labelledby="hh">
     <div class="top" style="margin:0"><h2 id="hh" style="margin:0">History</h2><button type="button" id="copy">Copy summary</button></div>
+    <div class="chips hfilt" id="hfilt" role="group" aria-label="Show"></div>
+    <p class="small hhint">Tap an entry to change or delete it.</p>
     <div id="hist"></div>
     <div class="actions"><button type="button" id="more" class="hide">Show older days</button></div>
     <div class="actions hide" id="logacts" style="border-top:1px solid var(--line);padding-top:14px;margin-top:20px"><button type="button" id="lrename">Rename this log</button><button type="button" class="danger" id="ldel">Delete this log</button></div>
@@ -381,7 +389,37 @@ function entryText(e){
   if(e.type==='dose')return[`<b>${esc(e.name)}</b>${e.dose?' · '+esc(e.dose):''}`,'var(--blue)'];
   return[`${esc((e.syms||[]).join(', '))}${e.sev!=null?` <span class="small">· ${esc(SEV[e.sev]||'')}</span>`:''}${e.note?`<div class="small">${esc(e.note)}</div>`:''}`,'var(--wait)'];
 }
-function renderHist(){histInto(mine().sort((a,b)=>b.t-a.t),'hist','more',showDays,'Nothing logged yet. Start with a temperature or how you feel; everything you save shows up here by day.')}
+let hFilter='all';
+const HICON={
+ temp:'<path d="M12 3a2 2 0 0 0-2 2v8.3a4 4 0 1 0 4 0V5a2 2 0 0 0-2-2z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="16.5" r="1.8" fill="currentColor"/>',
+ dose:'<rect x="4" y="9" width="16" height="7" rx="3.5" transform="rotate(-35 12 12.5)" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 8.5l5 7" stroke="currentColor" stroke-width="2"/>',
+ sym:'<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><path d="M8.5 16c2-1.6 5-1.6 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+ note:'<path d="M6 4h9l3 3v13H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 11h6M9 15h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+ pain:'<path d="M13 3L6 13h5l-1 8 7-10h-5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'};
+const hKind=e=>e.type==='track'?(e.ev==='note'?'note':e.ev==='event'?'note':'pain'):e.type;
+function hRow(e){const k=hKind(e);let main='',sub='',col='var(--mute)';
+  if(e.type==='temp'){const[c,cl]=tempClass(e.v);col=cl;main=`${(+e.v).toFixed(1)} °C`;sub=`${c}${e.method?' · '+e.method:''}`}
+  else if(e.type==='dose'){col='var(--blue)';main=e.name||'Medicine';sub=e.dose||'Taken'}
+  else if(e.type==='sym'){col='var(--wait)';main=(e.syms||[]).join(', ')||'Symptoms';sub=[e.sev!=null?SEV[e.sev]:'',e.note||''].filter(Boolean).join(' · ')}
+  else if(e.type==='note'){main=e.note||'';sub='Note'}
+  else{if(e.ev==='pain'){col='var(--trk)';main=`Pain ${e.v}/10`}else if(e.ev==='event'){col='var(--red)';main='Something happened'}else if(e.ev==='note'){main=e.note||'';sub='Note'}else{col='var(--trk)';main=trkVal(e)}
+    if(e.ev!=='note'&&e.note)sub=e.note}
+  return `<button type="button" class="hrow" data-ed="${esc(e.id)}"><time>${fT(e.t)}</time><span class="hic" style="color:${col}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${HICON[k]||HICON.note}</svg></span><span class="hmain"><b>${esc(main)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span><span class="hchev" aria-hidden="true">›</span></button>`}
+function daySum(items){const t=items.filter(e=>e.type==='temp'),d=items.filter(e=>e.type==='dose');const p=[];
+  if(t.length){const mx=Math.max(...t.map(e=>+e.v));p.push(`<span style="color:${tempClass(mx)[1]}">max ${mx.toFixed(1)} °C</span>`)}
+  if(d.length)p.push(`${d.length} ${d.length===1?'dose':'doses'}`);return p.join(' · ')}
+function renderHist(){
+  const all=mine().sort((a,b)=>b.t-a.t);
+  const kinds=[['all','All'],['temp','Fever'],['sym','Symptoms'],['dose','Medicine'],['note','Notes'],['pain','Pain']].filter(([k])=>k==='all'||all.some(e=>hKind(e)===k));
+  if(!kinds.some(([k])=>k===hFilter))hFilter='all';
+  $('hfilt').innerHTML=kinds.length>2?kinds.map(([k,l])=>`<button type="button" class="chip" data-hf="${k}" aria-pressed="${k===hFilter}">${l}</button>`).join(''):'';
+  const list=hFilter==='all'?all:all.filter(e=>hKind(e)===hFilter);
+  const cut=new Date();cut.setHours(0,0,0,0);const from=cut.getTime()-(showDays-1)*DAY;const vis=list.filter(e=>e.t>=from);
+  if(!all.length){$('hist').innerHTML='<p class="small">Nothing logged yet. Use the buttons to add a temperature, symptoms, a medicine or a note; everything shows up here by day.</p>';$('more').classList.add('hide');return}
+  const groups=[];for(const e of vis){const k=new Date(e.t).toDateString();let g=groups[groups.length-1];if(!g||g.k!==k)groups.push(g={k,t:e.t,items:[]});g.items.push(e)}
+  $('hist').innerHTML=groups.map(g=>`<div class="day"><div class="dayh"><h3>${esc(fDay(g.t))}</h3><span>${daySum(g.items)}</span></div>${g.items.map(hRow).join('')}</div>`).join('')||'<p class="small">Nothing here in the last days.</p>';
+  $('more').classList.toggle('hide',!list.some(e=>e.t<from));
+}
 function histInto(list,boxId,moreId,days,emptyMsg){
   const cut=new Date();cut.setHours(0,0,0,0);const from=cut.getTime()-(days-1)*DAY;
   const vis=list.filter(e=>e.t>=from);
@@ -628,6 +666,7 @@ $('lcopy').onclick=async()=>{const lg=curLog();if(!lg)return;const list=sorted()
   try{await navigator.clipboard.writeText(out);toast('Copied')}catch(e){toast('Couldn’t copy here')}};
 
 $('hist').onclick=histClick;
+$('hfilt').onclick=ev=>{const b=ev.target.closest('[data-hf]');if(!b)return;hFilter=b.dataset.hf;renderHist()};
 $('more').onclick=()=>{showDays+=7;renderHist()};
 $('copy').onclick=async()=>{
   const list=mine().filter(e=>e.t>=Date.now()-14*DAY).sort((a,b)=>a.t-b.t);let out=(curLog()?curLog().name:'Sick')+' log, last 14 days\n',day='';
